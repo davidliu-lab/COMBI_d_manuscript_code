@@ -1,0 +1,339 @@
+SUBJID,CMTERM,CTXTRT,CTXTYP
+22,Combimetinib,Post treatment,Small molecule targeted therapy
+22,Dabrafenib,Post treatment,Small molecule targeted therapy
+22,BMS-982470 (Investigational Product),Post treatment,Immunotherapy
+22,LY3009120,Post treatment,Small molecule targeted therapy
+22,Ipilimumab,Post treatment,Immunotherapy
+22,Nivolumab,Post treatment,Immunotherapy
+22,MK 3475,Post treatment,Immunotherapy
+22,Pembrolizumab,Post treatment,Immunotherapy
+22,Trametinib,Post treatment,Small molecule targeted therapy
+22,Vemurafenib,Post treatment,Small molecule targeted therapy
+22,Vemurafenib,Post treatment,Small molecule targeted therapy
+41,INTERFERN Alpha,Prior treatment,Immunotherapy
+41,Dabrafenib,Post treatment,Small molecule targeted therapy
+103,Ipilumumab,Post treatment,Immunotherapy
+123,Interferon Alpha 2b,Prior treatment,Immunotherapy
+123,Sylatron,Prior treatment,Immunotherapy
+204,,,
+206,Abraxane,Post treatment,Chemotherapy
+206,Bevacizumab,Post treatment,Biologic therapy
+206,dacarbazine,Post treatment,Chemotherapy
+206,ipilimumab,Post treatment,Immunotherapy
+301,interferon,Prior treatment,Immunotherapy
+301,vemurafenib,Post treatment,Small molecule targeted therapy
+302,vemurafenib,Post treatment,Small molecule targeted therapy
+325,Pembrolizumab,Post treatment,Immunotherapy
+326,,,
+362,dabrafenib,Post treatment,Small molecule targeted therapy
+362,ipilimumab,Post treatment,Immunotherapy
+362,keytruda,Post treatment,Immunotherapy
+362,trametinib,Post treatment,Small molecule targeted therapy
+362,zelboraf,Post treatment,Small molecule targeted therapy
+413,,,
+513,Interferone,Prior treatment,Immunotherapy
+524,,,
+529,Pembrolizumab,Post treatment,Immunotherapy
+529,Vemurafenib,Post treatment,Small molecule targeted therapy
+547,Carboplatinum,Prior treatment,Chemotherapy
+547,Taxol,Post treatment,Chemotherapy
+547,Taxol,Prior treatment,Chemotherapy
+561,ipilimumab,Post treatment,Immunotherapy
+1006,fotemustine,Post treatment,Chemotherapy
+1012,interferon,Prior treatment,Immunotherapy
+1013,Interferon alfa 2b,Prior treatment,Immunotherapy
+1013,interferon alfa 2b,Prior treatment,Immunotherapy
+1015,Dacarbacine,Post treatment,Chemotherapy
+1015,interferon,Prior treatment,Immunotherapy
+1022,,,
+1028,,,
+1045,,,
+1049,nivolumab,Post treatment,Immunotherapy
+1049,pembolizumab,Post treatment,Immunotherapy
+1050,Temozolomid,Post treatment,Chemotherapy
+1050,yervoy,Post treatment,Immunotherapy
+1052,,,
+1054,carboplatin,Post treatment,Chemotherapy
+1054,taxol,Post treatment,Chemotherapy
+1054,yervoy,Post treatment,Immunotherapy
+1060,Cisplatin,Post treatment,Chemotherapy
+1060,Dacarbazine,Post treatment,Chemotherapy
+1060,Ipilimumab,Post treatment,Immunotherapy
+1060,Paclitaaxel,Post treatment,Chemotherapy
+1063,,,
+1073,Nivolumab,Post treatment,Immunotherapy
+1079,ipilimumab,Post treatment,Immunotherapy
+1080,Temodal,Post treatment,Chemotherapy
+1081,Yervoy,Post treatment,Immunotherapy
+1083,,,
+1099,Dabrafenib,Post treatment,Small molecule targeted therapy
+1099,PANRAF trial CCT3833,Post treatment,Biologic therapy
+1099,Ipilimumab,Post treatment,Immunotherapy
+1099,Pembrolizumab,Post treatment,Immunotherapy
+1099,Trametenib,Post treatment,Small molecule targeted therapy
+1100,Ipilimumab,Post treatment,Immunotherapy
+1103,Ipilimumab,Post treatment,Immunotherapy
+1106,Ipilimumab,Post treatment,Immunotherapy
+1112,Ipilimumab,Post treatment,Immunotherapy
+1113,DABRAFENIB,Post treatment,Small molecule targeted therapy
+1124,vemurafenib,Post treatment,Small molecule targeted therapy
+1127,Ipilimumab,Post treatment,Immunotherapy
+1128,Bevacizumab,Prior treatment,Biologic therapy
+1136,Ipilimumab,Post treatment,Immunotherapy
+1137,,,
+1140,Ipilimumab,Post treatment,Immunotherapy
+1140,Pembrolizumab,Post treatment,Immunotherapy
+1154,Avastin (bevacizumab),Prior treatment,Biologic therapy
+1163,Ipilimumab,Post treatment,Immunotherapy
+1164,,,
+1165,Ipilimumab,Post treatment,Immunotherapy
+1165,BMS936558 (Nivolumab),Post treatment,Immunotherapy
+1177,,,
+1180,Ipilimumab,Post treatment,Immunotherapy
+1180,nivolumab,Post treatment,Immunotherapy
+1186,dabrafenib,Post treatment,Small molecule targeted therapy
+1186,Ipilimumab,Post treatment,Immunotherapy
+1186,Pembrolizumab,Post treatment,Immunotherapy
+1186,trametinib,Post treatment,Small molecule targeted therapy
+1193,Ipilimumab,Post treatment,Immunotherapy
+1194,Vemurafenib,Post treatment,Small molecule targeted therapy
+1198,ipilimumab,Post treatment,Immunotherapy
+1198,Pembrolizumab,Post treatment,Immunotherapy
+1198,pembrolizumab,Post treatment,Immunotherapy
+1199,,,
+1204,,,
+1237,ipilimumab,Post treatment,Immunotherapy
+1242,,,
+1245,,,
+1249,ipilimumab/placebo,Prior treatment,Immunotherapy
+1249,temozolomide,Post treatment,Chemotherapy
+1249,yervoy,Post treatment,Immunotherapy
+1253,,,
+1257,dabrafenib,Post treatment,Small molecule targeted therapy
+1257,ipilimumab,Post treatment,Immunotherapy
+1257,pembrolizumab,Post treatment,Immunotherapy
+1258,,,
+1259,,,
+1271,,,
+1278,Deticene,Prior treatment,Chemotherapy
+1278,Deticene,Prior treatment,Chemotherapy
+1278,Intron A,Prior treatment,Immunotherapy
+1278,ipilimumab,Post treatment,Immunotherapy
+1278,paclitaxel,Post treatment,Chemotherapy
+1278,paclitaxel,Post treatment,Chemotherapy
+1278,Temodal,Prior treatment,Chemotherapy
+1278,temodal,Prior treatment,Chemotherapy
+1279,vemurafenib,Post treatment,Small molecule targeted therapy
+1293,CISPLATIN,Post treatment,Chemotherapy
+1293,dacarbazine,Prior treatment,Chemotherapy
+1293,FOTEMUSTINE,Post treatment,Chemotherapy
+1293,TEMOZOLOMIDE,Post treatment,Chemotherapy
+1293,VINBLASTINE,Post treatment,Chemotherapy
+1304,interferon,Prior treatment,Immunotherapy
+1308,Intron-A,Prior treatment,Immunotherapy
+1316,Roferon A,Prior treatment,Immunotherapy
+1316,Vemurafenib,Post treatment,Small molecule targeted therapy
+1322,Ipilimumab,Post treatment,Immunotherapy
+1336,Interferon,Prior treatment,Immunotherapy
+1345,,,
+1347,,,
+1361,Carboplatin,Post treatment,Chemotherapy
+1361,Interferon,Prior treatment,Immunotherapy
+1361,Taxol,Post treatment,Chemotherapy
+1362,Interferon,Prior treatment,Immunotherapy
+1362,Ipilimumab,Post treatment,Immunotherapy
+1363,,,
+1397,,,
+1422,Dacarbazine,Post treatment,Chemotherapy
+1422,Interferon alpha,Prior treatment,Immunotherapy
+1424,Dacarbazine,Post treatment,Chemotherapy
+1424,Adriamycine,Post treatment,Chemotherapy
+1424,interferon alpha,Prior treatment,Immunotherapy
+1424,Vinblastine,Post treatment,Chemotherapy
+1431,Vemurafenib,Post treatment,Small molecule targeted therapy
+1442,DTIC,Prior treatment,Chemotherapy
+1442,Roferon,Prior treatment,Immunotherapy
+1442,Ipilipimuab,Post treatment,Immunotherapy
+1442,Tafinlar,Post treatment,Small molecule targeted therapy
+1442,vemurafenib,Post treatment,Small molecule targeted therapy
+1462,Roferon,Prior treatment,Immunotherapy
+1462,Zelboraf,Post treatment,Small molecule targeted therapy
+1465,Cytarabin,Post treatment,Chemotherapy
+1465,Interferon alpha 2a,Prior treatment,Immunotherapy
+1472,Pembrolizumab,Post treatment,Immunotherapy
+1475,,,
+1480,Bleomycin,Post treatment,Chemotherapy
+1480,Ipilimumab,Post treatment,Immunotherapy
+1480,Vemurafenib,Post treatment,Small molecule targeted therapy
+1489,Interferon,Prior treatment,Immunotherapy
+1499,Fotemustin,Post treatment,Chemotherapy
+1499,Interferon-Alpha,Prior treatment,Immunotherapy
+1499,Ipilimumab,Post treatment,Immunotherapy
+1516,Mage3-AS15 ASC1 injection,Prior treatment,Immunotherapy
+1519,Introna,Prior treatment,Immunotherapy
+1523,nivolumab,Post treatment,Immunotherapy
+1524,,,
+1538,cetuximab,Post treatment,Biologic therapy
+1538,fotemustine,Post treatment,Chemotherapy
+1538,phase I clinical trial (study drug is confidential),Post treatment,Biologic therapy
+1540,,,
+1546,,,
+1548,,,
+1557,pembrolizumab,Post treatment,Immunotherapy
+1558,Nivolumab,Post treatment,Immunotherapy
+1568,,,
+1576,Investigational product,Prior treatment,Immunotherapy
+1577,Interferon,Prior treatment,Immunotherapy
+1579,cisplatine,Post treatment,Chemotherapy
+1579,adriamycine (doxorubicine),Post treatment,Chemotherapy
+1579,ifosfamide,Post treatment,Chemotherapy
+1580,,,
+1587,Interferon,Prior treatment,Immunotherapy
+1587,Pembrolizumab,Post treatment,Immunotherapy
+1609,Dabrafénib,Post treatment,Small molecule targeted therapy
+1609,Tramétinib,Post treatment,Small molecule targeted therapy
+1661,Cisplatin,Post treatment,Chemotherapy
+1661,Dacarbazine,Post treatment,Chemotherapy
+1661,Lomustin,Post treatment,Chemotherapy
+1661,Vinkristin,Post treatment,Chemotherapy
+1666,Dacarbozin,Post treatment,Chemotherapy
+1666,Bioferon,Prior treatment,Immunotherapy
+1676,alfareykin,Prior treatment,Immunotherapy
+1676,bleomicin,Prior treatment,Chemotherapy
+1676,cisplatin,Prior treatment,Chemotherapy
+1682,Interferon,Prior treatment,Immunotherapy
+1682,Temodal,Post treatment,Chemotherapy
+1692,laferobione,Prior treatment,Immunotherapy
+1693,,,
+1698,Laferobionum,Prior treatment,Immunotherapy
+1705,Reaferon,Prior treatment,Immunotherapy
+1712,,,
+1713,Ipilimumab,Post treatment,Immunotherapy
+1713,Melfalani (Alkerani),Prior treatment,Chemotherapy
+1713,Melfalani (Alkerani),Prior treatment,Chemotherapy
+1715,,,
+1716,Ipilimumab,Post treatment,Immunotherapy
+1726,reaferon,Prior treatment,Immunotherapy
+1726,reaferon,Prior treatment,Immunotherapy
+1739,Alfa-Interferoni,Prior treatment,Immunotherapy
+1742,,,
+1746,Ipilimumab,Post treatment,Immunotherapy
+1748,,,
+1751,Interferon,Prior treatment,Immunotherapy
+1778,Interferon,Prior treatment,Immunotherapy
+1778,Vemurafenib,Post treatment,Small molecule targeted therapy
+1778,Ipilimumab/Yervoy,Post treatment,Immunotherapy
+1796,Imiquimod,Prior treatment,Immunotherapy
+1798,Dacarbacin,Post treatment,Chemotherapy
+1836,,,
+1837,MAGE3-AS15-MEL-005 trial (GSK),Prior treatment,Immunotherapy
+1837,Ipilimumab,Post treatment,Immunotherapy
+1837,Multiferon Therapy,Prior treatment,Immunotherapy
+1837,Interferon alpha 2a (Pegasys),Prior treatment,Immunotherapy
+1837,Pembrolizumab,Post treatment,Immunotherapy
+1837,Pembrolizumab,Post treatment,Immunotherapy
+1837,Zelboraf,Post treatment,Small molecule targeted therapy
+1838,,,
+1883,Mekinist,Post treatment,Immunotherapy
+1883,Tafinlar,Post treatment,Immunotherapy
+1906,,,
+1907,,,
+1961,,,
+1964,interferon,Prior treatment,Immunotherapy
+1964,ipilimumab,Post treatment,Immunotherapy
+1968,yervoy,Post treatment,Immunotherapy
+1970,Temodal,Post treatment,Chemotherapy
+1970,yervoy,Prior treatment,Immunotherapy
+1973,Interferon,Prior treatment,Immunotherapy
+1973,Yervoy,Post treatment,Immunotherapy
+2032,Ipilimumab,Post treatment,Immunotherapy
+2036,,,
+2038,Dabrafenib,Post treatment,Small molecule targeted therapy
+2038,Interferon,Prior treatment,Immunotherapy
+2038,Ipilimumab,Post treatment,Immunotherapy
+2038,Ipilimumab,Post treatment,Immunotherapy
+2038,Pembrolizumab,Post treatment,Immunotherapy
+2038,Trametinib,Post treatment,Small molecule targeted therapy
+2039,DTIC,Post treatment,Chemotherapy
+2039,Fotemustine,Post treatment,Chemotherapy
+2039,Ipilimumab,Post treatment,Immunotherapy
+2040,dacarbazine,Post treatment,Chemotherapy
+2041,Interferon Alpha 2b,Prior treatment,Immunotherapy
+2058,Ipilimumab,Post treatment,Immunotherapy
+2073,Dabrafenib,Post treatment,Small molecule targeted therapy
+2073,Dabrafenib,Post treatment,Small molecule targeted therapy
+2073,Nivolumab,Post treatment,Immunotherapy
+2073,Trametinib,Post treatment,Small molecule targeted therapy
+2073,Trametinib,Post treatment,Small molecule targeted therapy
+2093,Dabrafenib,Post treatment,Small molecule targeted therapy
+2093,Dabrafenib,Post treatment,Small molecule targeted therapy
+2093,Dabrafenib,Post treatment,Small molecule targeted therapy
+2093,BGB283,Post treatment,Small molecule targeted therapy
+2093,MSB0011359C,Post treatment,Immunotherapy
+2093,Ipilimumab,Post treatment,Immunotherapy
+2093,Nivolumab,Post treatment,Immunotherapy
+2093,MK3475,Post treatment,Immunotherapy
+2093,Trametinib,Post treatment,Small molecule targeted therapy
+2093,Trametinib,Post treatment,Small molecule targeted therapy
+2093,Trametinib,Post treatment,Small molecule targeted therapy
+2098,,,
+2112,,,
+2113,DIPHENCYPRONE,Prior treatment,Immunotherapy
+2116,,,
+2117,,,
+2134,,,
+2135,Dabrafenib,Post treatment,Small molecule targeted therapy
+2135,Keytruda,Post treatment,Immunotherapy
+2135,Trametinib,Post treatment,Small molecule targeted therapy
+2136,,,
+2138,Dabrafenib,Post treatment,Small molecule targeted therapy
+2138,Diphencyprone,Prior treatment,Immunotherapy
+2138,Ipilimumab,Post treatment,Immunotherapy
+2138,Ipilimumab,Post treatment,Immunotherapy
+2138,Nivolumab,Post treatment,Immunotherapy
+2138,Trametinib,Post treatment,Small molecule targeted therapy
+2140,Ipilimumab,Post treatment,Immunotherapy
+2148,Dabrafenib,Post treatment,Small molecule targeted therapy
+2148,Trametinib,Post treatment,Small molecule targeted therapy
+3007,,,
+3011,Melfalani,Prior treatment,Chemotherapy
+3042,interferon-alpha,Prior treatment,Immunotherapy
+3043,Cisplatin,Prior treatment,Chemotherapy
+3043,Darleukin (L19IL2),Prior treatment,Immunotherapy
+3043,Interleukin 2,Prior treatment,Immunotherapy
+3043,Interleukin 2,Prior treatment,Immunotherapy
+3043,Interleukin 2,Prior treatment,Immunotherapy
+3043,Interleukin 2,Prior treatment,Immunotherapy
+3043,Melphalan,Prior treatment,Chemotherapy
+3050,Dacarbacin,Post treatment,Chemotherapy
+3050,Vemurafenib,Post treatment,Small molecule targeted therapy
+3074,Interferon alpha 2b,Prior treatment,Immunotherapy
+3074,Ipilimumab,Post treatment,Immunotherapy
+3074,Tafinlar,Post treatment,Small molecule targeted therapy
+3104,Ipilimumab,Post treatment,Immunotherapy
+3104,Vemurafenib,Post treatment,Small molecule targeted therapy
+3105,Dabrafenib,Post treatment,Small molecule targeted therapy
+3105,Ipilimumab,Post treatment,Immunotherapy
+3105,Nivolumab,Post treatment,Immunotherapy
+3105,Pembrolizumab,Post treatment,Immunotherapy
+3105,Vemurafenib,Post treatment,Small molecule targeted therapy
+3597,Carboplatin,Post treatment,Chemotherapy
+3597,Deticene,Post treatment,Chemotherapy
+3597,Ipilimumab,Post treatment,Immunotherapy
+3599,ipilimumab,Post treatment,Immunotherapy
+3600,Interferon,Prior treatment,Immunotherapy
+3610,dacarbazine,Prior treatment,Chemotherapy
+3629,,,
+3726,alfarekin (interferon alfa-2b),Prior treatment,Immunotherapy
+3726,alfarekin (interferon alfa-2b),Prior treatment,Immunotherapy
+3726,alfarekin (interferon alfa-2b),Prior treatment,Immunotherapy
+3726,cisplatin,Post treatment,Chemotherapy
+3726,cisplatin,Post treatment,Chemotherapy
+3726,Dacarbazine,Prior treatment,Chemotherapy
+3726,Dacarbazine,Prior treatment,Chemotherapy
+3726,Dacarbazine,Prior treatment,Chemotherapy
+3726,lomustin,Post treatment,Chemotherapy
+3726,lomustin,Post treatment,Chemotherapy
+3726,vincristin,Post treatment,Chemotherapy
+3726,vincristin,Post treatment,Chemotherapy
+3728,,,

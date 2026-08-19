@@ -1,0 +1,784 @@
+SUBJID,LSORG,LSTYP
+22,Abdomen/abdominal wall,Target
+22,Kidney,Target
+22,Abdomen/abdominal wall,Non-target
+41,Pancreas,Target
+41,Liver,Target
+41,Liver,Target
+41,Lung,Non-target
+41,Lymph nodes,Non-target
+103,Liver,Target
+103,Lung,Target
+103,Lymph nodes,Non-target
+103,Lymph nodes,Non-target
+103,Lung,Non-target
+103,Liver,Non-target
+123,Subcutaneous tissue,Target
+123,Kidney,Target
+123,Kidney,Non-target
+204,Lymph nodes,Target
+204,Pancreas,Target
+204,Lymph nodes,Non-target
+206,Lung,Target
+206,Thyroid,Target
+206,Lung,Non-target
+206,Kidney,Non-target
+206,Chest wall,Non-target
+301,Other,Target
+301,Lung,Non-target
+301,Lymph nodes,Non-target
+302,Lymph nodes,Target
+302,Lymph nodes,Target
+302,Spinal cord,Non-target
+302,Lymph nodes,Non-target
+325,Small intestine,Target
+325,Lymph nodes,Target
+325,Lymph nodes,Target
+325,Small intestine,Target
+325,Liver,Non-target
+326,Subcutaneous tissue,Target
+326,Lung,Target
+326,Other,Target
+326,Liver,Target
+326,Peritoneum/Omentum,Target
+326,Subcutaneous tissue,Non-target
+326,Lung,Non-target
+326,Lymph nodes,Non-target
+326,Pancreas,Non-target
+326,Other,Non-target
+362,Lymph nodes,Target
+362,Lymph nodes,Target
+362,Lymph nodes,Non-target
+362,Lymph nodes,Non-target
+413,Lymph nodes,Target
+413,Lymph nodes,Target
+413,Lung,Target
+413,Lung,Target
+413,Liver,Target
+413,Lymph nodes,Non-target
+413,Lymph nodes,Non-target
+413,Lymph nodes,Non-target
+413,Lung,Non-target
+413,Liver,Non-target
+513,Lymph nodes,Target
+513,Lymph nodes,Target
+513,Lymph nodes,Non-target
+513,Lymph nodes,Non-target
+513,Lymph nodes,Non-target
+513,Liver,Non-target
+524,Lung,Target
+524,Lung,Target
+524,Lymph nodes,Target
+524,Lymph nodes,Target
+524,Other,Target
+524,Lung,Non-target
+524,Liver,Non-target
+524,Thyroid,Non-target
+524,Bowel,Non-target
+524,Muscles,Non-target
+529,Lymph nodes,Target
+529,Lymph nodes,Target
+529,Lymph nodes,Non-target
+529,Lymph nodes,Non-target
+529,Lymph nodes,Non-target
+547,Lung,Target
+547,Lung,Target
+547,Lung,Non-target
+547,Lung,Non-target
+547,Lung,Non-target
+561,Lung,Target
+561,Lung,Non-target
+561,Subcutaneous tissue,Non-target
+1006,Lymph nodes,Target
+1006,Bone,Non-target
+1006,Lymph nodes,Non-target
+1006,Lymph nodes,Non-target
+1012,Lung,Target
+1012,Subcutaneous tissue,Non-target
+1013,Other,Target
+1013,Other,Target
+1013,Liver,Target
+1013,Liver,Target
+1013,Lymph nodes,Target
+1013,Lymph nodes,Non-target
+1013,Subcutaneous tissue,Non-target
+1015,Liver,Target
+1015,Liver,Target
+1015,Gallbladder,Target
+1015,Lung,Non-target
+1015,Lung,Non-target
+1022,Lung,Target
+1022,Liver,Target
+1022,Liver,Target
+1022,Spleen,Target
+1022,Uterus,Target
+1022,Lung,Non-target
+1022,Liver,Non-target
+1022,Retroperitoneum,Non-target
+1022,Bone,Non-target
+1022,Adrenal gland,Non-target
+1022,Peritoneum/Omentum,Non-target
+1028,Lung,Target
+1028,Lung,Target
+1028,Lymph nodes,Non-target
+1028,Lung,Non-target
+1045,Lymph nodes,Target
+1045,Other,Target
+1045,Other,Target
+1049,Skin,Target
+1049,Skin,Non-target
+1050,Lymph nodes,Target
+1050,Lymph nodes,Target
+1050,Liver,Non-target
+1050,Lymph nodes,Non-target
+1050,Lymph nodes,Non-target
+1052,Liver,Target
+1052,Adrenal gland,Target
+1052,Lymph nodes,Target
+1052,Lymph nodes,Target
+1052,Subcutaneous tissue,Target
+1052,Lung,Non-target
+1052,Lung,Non-target
+1052,Subcutaneous tissue,Non-target
+1054,Subcutaneous tissue,Target
+1054,Abdomen/abdominal wall,Target
+1054,Abdomen/abdominal wall,Target
+1054,Small intestine,Target
+1054,Lung,Non-target
+1054,Gallbladder,Non-target
+1054,Other,Non-target
+1060,Lymph nodes,Target
+1060,Lymph nodes,Target
+1060,Lymph nodes,Non-target
+1063,Lymph nodes,Target
+1063,Lymph nodes,Target
+1063,Lymph nodes,Non-target
+1073,Subcutaneous tissue,Target
+1073,Subcutaneous tissue,Target
+1079,Lung,Target
+1079,Skeletal,Non-target
+1079,Lung,Non-target
+1079,Liver,Non-target
+1080,Liver,Target
+1080,Liver,Target
+1080,Lung,Target
+1080,Other,Non-target
+1080,Skeletal,Non-target
+1080,Kidney,Non-target
+1081,Liver,Target
+1081,Liver,Target
+1081,Lung,Target
+1081,Lymph nodes,Target
+1081,Lymph nodes,Non-target
+1081,Liver,Non-target
+1083,Lymph nodes,Target
+1083,Liver,Target
+1083,Peritoneum/Omentum,Target
+1083,Bone,Non-target
+1083,Bone,Non-target
+1099,Lung,Target
+1099,Other,Target
+1099,Lung,Non-target
+1099,Bone,Non-target
+1100,Breast,Target
+1100,Breast,Target
+1100,Breast,Non-target
+1103,Lung,Target
+1103,Lymph nodes,Target
+1103,Lymph nodes,Target
+1103,Liver,Non-target
+1103,Lymph nodes,Non-target
+1103,Lymph nodes,Non-target
+1106,Head and neck,Target
+1106,Pleural effusion,Non-target
+1106,Lymph nodes,Non-target
+1112,Lymph nodes,Target
+1112,Lymph nodes,Target
+1112,Abdomen/abdominal wall,Non-target
+1113,Lung,Target
+1113,Lung,Target
+1113,Subcutaneous tissue,Target
+1113,Subcutaneous tissue,Target
+1113,Lung,Non-target
+1113,Lung,Non-target
+1124,Liver,Target
+1124,Liver,Target
+1124,Spleen,Target
+1124,Spleen,Target
+1124,Lymph nodes,Target
+1124,Lymph nodes,Non-target
+1124,Lymph nodes,Non-target
+1124,Skin,Non-target
+1127,Lymph nodes,Target
+1127,Lymph nodes,Target
+1127,Lung,Target
+1127,Liver,Target
+1127,Subcutaneous tissue,Target
+1127,Lung,Non-target
+1127,Liver,Non-target
+1127,Muscles,Non-target
+1127,Bone,Non-target
+1128,Lymph nodes,Target
+1128,Lung,Non-target
+1128,Subcutaneous tissue,Non-target
+1136,Lung,Target
+1136,Subcutaneous tissue,Target
+1137,Liver,Target
+1137,Liver,Target
+1137,Lung,Target
+1137,Lung,Target
+1137,Lung,Non-target
+1137,Liver,Non-target
+1140,Lymph nodes,Target
+1140,Lymph nodes,Target
+1140,Lymph nodes,Non-target
+1154,Lymph nodes,Target
+1154,Lymph nodes,Target
+1154,Lung,Non-target
+1154,Lymph nodes,Non-target
+1154,Skin,Non-target
+1163,Head and neck,Target
+1163,Subcutaneous tissue,Non-target
+1163,Skin,Non-target
+1164,Chest wall,Target
+1164,Liver,Target
+1164,Other,Target
+1164,Skin,Target
+1164,Skin,Target
+1164,Pleural Cavity,Non-target
+1164,Spleen,Non-target
+1164,Peritoneum/Omentum,Non-target
+1164,Skin,Non-target
+1165,Lung,Target
+1165,Lung,Target
+1165,Liver,Target
+1165,Lung,Non-target
+1177,Skin,Target
+1177,Skin,Target
+1180,Other,Target
+1180,Subcutaneous tissue,Target
+1180,Other,Target
+1180,Subcutaneous tissue,Target
+1180,Subcutaneous tissue,Non-target
+1186,Lung,Target
+1186,Breast,Target
+1186,Lung,Non-target
+1193,Spleen,Target
+1193,Spleen,Target
+1193,Liver,Target
+1193,Lymph nodes,Target
+1193,Retroperitoneum,Target
+1193,Lung,Non-target
+1193,Subcutaneous tissue,Non-target
+1194,Lung,Target
+1194,Lung,Target
+1194,Lymph nodes,Target
+1194,Lymph nodes,Target
+1194,Lung,Non-target
+1198,Adrenal gland,Target
+1199,Lymph nodes,Target
+1199,Lymph nodes,Target
+1204,Lung,Target
+1204,Lung,Target
+1204,Lymph nodes,Target
+1237,Liver,Target
+1237,Lymph nodes,Target
+1237,Abdomen/abdominal wall,Target
+1237,Other,Target
+1237,Skin,Target
+1237,Lung,Non-target
+1237,Other,Non-target
+1237,Abdomen/abdominal wall,Non-target
+1237,Skin,Non-target
+1242,Lymph nodes,Target
+1242,Lymph nodes,Target
+1242,Lymph nodes,Non-target
+1245,Gastric,Target
+1245,Lung,Target
+1245,Liver,Target
+1249,Lung,Target
+1249,Liver,Target
+1249,Lung,Non-target
+1249,Liver,Non-target
+1253,Lymph nodes,Target
+1257,Lymph nodes,Target
+1257,Spleen,Target
+1257,Liver,Target
+1257,Lymph nodes,Target
+1257,Bone,Non-target
+1257,Subcutaneous tissue,Non-target
+1258,Lung,Target
+1259,Subcutaneous tissue,Target
+1259,Lymph nodes,Target
+1259,Lymph nodes,Target
+1259,Bone,Target
+1259,Adrenal gland,Target
+1271,Lung,Target
+1271,Spleen,Target
+1278,Lymph nodes,Target
+1279,Liver,Target
+1279,Lymph nodes,Target
+1279,Liver,Non-target
+1293,Skin,Target
+1293,Lymph nodes,Target
+1293,Lung,Target
+1293,Lung,Target
+1293,Lung,Non-target
+1304,Liver,Target
+1304,Liver,Target
+1304,Lymph nodes,Target
+1304,Liver,Non-target
+1304,Liver,Non-target
+1304,Liver,Non-target
+1304,Liver,Non-target
+1308,Chest wall,Target
+1316,Lung,Target
+1316,Lung,Target
+1316,Other,Target
+1316,Lymph nodes,Target
+1316,Pleura,Non-target
+1316,Ascites,Non-target
+1322,Liver,Target
+1322,Lymph nodes,Target
+1322,Lymph nodes,Non-target
+1322,Lymph nodes,Non-target
+1322,Lymph nodes,Non-target
+1336,Bone,Target
+1336,Lymph nodes,Target
+1336,Other,Non-target
+1345,Lymph nodes,Target
+1345,Subcutaneous tissue,Non-target
+1345,Lung,Non-target
+1347,Lung,Target
+1361,Liver,Target
+1361,Spleen,Target
+1361,Liver,Target
+1361,Spleen,Target
+1361,Colon,Target
+1361,Liver,Non-target
+1361,Spleen,Non-target
+1362,Lymph nodes,Target
+1362,Lymph nodes,Non-target
+1363,Chest wall,Target
+1363,Mediastinum,Target
+1363,Subcutaneous tissue,Non-target
+1363,Subcutaneous tissue,Non-target
+1363,Subcutaneous tissue,Non-target
+1397,Abdomen/abdominal wall,Target
+1397,Liver,Target
+1397,Spleen,Target
+1397,Adrenal gland,Target
+1397,Lymph nodes,Target
+1422,Liver,Target
+1422,Liver,Target
+1422,Kidney,Target
+1422,Liver,Non-target
+1422,Bone,Non-target
+1422,Bone,Non-target
+1424,Lymph nodes,Target
+1424,Lymph nodes,Target
+1431,Liver,Target
+1431,Spleen,Target
+1431,Spleen,Target
+1431,Lymph nodes,Target
+1431,Lymph nodes,Non-target
+1431,Lymph nodes,Non-target
+1431,Lymph nodes,Non-target
+1431,Lymph nodes,Non-target
+1431,Lymph nodes,Non-target
+1442,Lymph nodes,Target
+1442,Other,Target
+1442,Liver,Target
+1442,Liver,Target
+1462,Lymph nodes,Target
+1462,Liver,Target
+1462,Spleen,Target
+1462,Adrenal gland,Target
+1462,Peritoneum/Omentum,Target
+1462,Lymph nodes,Non-target
+1462,Spleen,Non-target
+1462,Liver,Non-target
+1465,Liver,Target
+1465,Bone,Target
+1465,Bone,Target
+1465,Liver,Non-target
+1465,Liver,Non-target
+1465,Spleen,Non-target
+1465,Bone,Non-target
+1472,Lymph nodes,Target
+1472,Lymph nodes,Target
+1472,Other,Non-target
+1472,Other,Non-target
+1472,Lymph nodes,Non-target
+1475,Lymph nodes,Target
+1475,Lymph nodes,Target
+1480,Skin,Target
+1480,Skin,Target
+1480,Skin,Non-target
+1480,Skin,Non-target
+1480,Skin,Non-target
+1489,Other,Target
+1489,Liver,Target
+1489,Adrenal gland,Target
+1489,Lung,Non-target
+1489,Lung,Non-target
+1489,Lymph nodes,Non-target
+1499,Lung,Target
+1499,Kidney,Target
+1499,Kidney,Target
+1499,Lung,Non-target
+1499,Kidney,Non-target
+1499,Kidney,Non-target
+1516,Liver,Target
+1519,Lung,Target
+1519,Lung,Non-target
+1523,Lung,Target
+1523,Lung,Target
+1523,Lung,Non-target
+1524,Lymph nodes,Target
+1524,Lung,Target
+1524,Liver,Target
+1524,Liver,Target
+1524,Abdomen/abdominal wall,Target
+1524,Lymph nodes,Non-target
+1524,Lung,Non-target
+1524,Liver,Non-target
+1538,Lung,Target
+1538,Lung,Target
+1538,Peritoneum/Omentum,Target
+1538,Ovary,Target
+1538,Ovary,Target
+1538,Lung,Non-target
+1540,Lung,Target
+1540,Skin,Target
+1546,Lymph nodes,Target
+1548,Lymph nodes,Target
+1548,Lymph nodes,Target
+1548,Lung,Target
+1548,Lymph nodes,Non-target
+1548,Lung,Non-target
+1548,Spleen,Non-target
+1557,Lymph nodes,Target
+1557,Lymph nodes,Target
+1557,Lymph nodes,Non-target
+1558,Subcutaneous tissue,Target
+1558,Subcutaneous tissue,Non-target
+1568,Other,Target
+1576,Lung,Target
+1576,Lymph nodes,Target
+1576,Lymph nodes,Target
+1576,Subcutaneous tissue,Target
+1576,Liver,Target
+1576,Lung,Non-target
+1576,Subcutaneous tissue,Non-target
+1576,Liver,Non-target
+1577,Lung,Target
+1577,Lung,Non-target
+1577,Lung,Non-target
+1579,Liver,Target
+1579,Liver,Non-target
+1580,Liver,Target
+1580,Peritoneum/Omentum,Target
+1580,Subcutaneous tissue,Target
+1580,Head and neck,Non-target
+1580,Lung,Non-target
+1580,Lymph nodes,Non-target
+1580,Subcutaneous tissue,Non-target
+1587,Subcutaneous tissue,Target
+1587,Lymph nodes,Target
+1587,Lung,Target
+1587,Liver,Target
+1587,Liver,Target
+1587,Lymph nodes,Non-target
+1587,Lung,Non-target
+1587,Liver,Non-target
+1587,Subcutaneous tissue,Non-target
+1609,Skin,Target
+1609,Skin,Target
+1609,Lymph nodes,Non-target
+1661,Lymph nodes,Target
+1661,Lymph nodes,Target
+1661,Lung,Non-target
+1661,Lymph nodes,Non-target
+1666,Liver,Target
+1666,Liver,Target
+1676,Lymph nodes,Target
+1676,Chest wall,Target
+1676,Subcutaneous tissue,Target
+1676,Lymph nodes,Non-target
+1676,Small intestine,Non-target
+1682,Liver,Target
+1682,Liver,Target
+1682,Spleen,Target
+1682,Spleen,Target
+1682,Lymph nodes,Target
+1682,Liver,Non-target
+1682,Spleen,Non-target
+1682,Lung,Non-target
+1692,Liver,Target
+1692,Liver,Target
+1692,Lymph nodes,Target
+1692,Spleen,Target
+1692,Lymph nodes,Target
+1692,Lung,Non-target
+1692,Lung,Non-target
+1692,Lung,Non-target
+1692,Lung,Non-target
+1693,Lymph nodes,Target
+1693,Lymph nodes,Target
+1693,Lymph nodes,Non-target
+1698,Subcutaneous tissue,Target
+1698,Subcutaneous tissue,Target
+1698,Lung,Non-target
+1698,Lymph nodes,Non-target
+1705,Subcutaneous tissue,Target
+1705,Subcutaneous tissue,Target
+1712,Subcutaneous tissue,Target
+1712,Lung,Non-target
+1712,Lymph nodes,Non-target
+1712,Subcutaneous tissue,Non-target
+1713,Lung,Target
+1713,Lung,Target
+1713,Diaphragm,Target
+1713,Lung,Non-target
+1715,Liver,Target
+1715,Liver,Target
+1715,Subcutaneous tissue,Target
+1715,Subcutaneous tissue,Non-target
+1715,Spleen,Non-target
+1715,Liver,Non-target
+1716,Liver,Target
+1716,Liver,Target
+1716,Lung,Non-target
+1716,Lymph nodes,Non-target
+1726,Lung,Target
+1726,Lymph nodes,Target
+1739,Adrenal gland,Target
+1739,Adrenal gland,Target
+1739,Lymph nodes,Target
+1739,Small intestine,Target
+1739,Lymph nodes,Target
+1739,Small intestine,Non-target
+1739,Lymph nodes,Non-target
+1739,Other,Non-target
+1739,Ascites,Non-target
+1742,Lung,Target
+1742,Liver,Target
+1742,Liver,Target
+1742,Pancreas,Target
+1742,Lung,Non-target
+1742,Liver,Non-target
+1746,Lung,Target
+1746,Lung,Target
+1746,Lymph nodes,Target
+1746,Lymph nodes,Target
+1746,Lymph nodes,Non-target
+1746,Lymph nodes,Non-target
+1746,Lung,Non-target
+1746,Lymph nodes,Non-target
+1746,Pleura,Non-target
+1746,Lymph nodes,Non-target
+1748,Lung,Target
+1748,Lung,Non-target
+1751,Lymph nodes,Target
+1751,Lymph nodes,Target
+1751,Lymph nodes,Non-target
+1751,Lymph nodes,Non-target
+1778,Other,Target
+1778,Subcutaneous tissue,Non-target
+1796,Lung,Target
+1796,Lung,Target
+1796,Liver,Target
+1796,Liver,Target
+1796,Lung,Non-target
+1796,Lung,Non-target
+1796,Lung,Non-target
+1796,Lung,Non-target
+1796,Lung,Non-target
+1796,Liver,Non-target
+1796,Liver,Non-target
+1796,Liver,Non-target
+1796,Liver,Non-target
+1796,Liver,Non-target
+1798,Lung,Target
+1798,Lung,Non-target
+1836,Lung,Target
+1837,Lung,Target
+1837,Adrenal gland,Target
+1837,Abdomen/abdominal wall,Target
+1837,Lung,Non-target
+1837,Other,Non-target
+1837,Other,Non-target
+1837,Adrenal gland,Non-target
+1837,Lymph nodes,Non-target
+1838,Lymph nodes,Target
+1838,Lymph nodes,Target
+1838,Lymph nodes,Non-target
+1883,Lung,Target
+1883,Lung,Non-target
+1906,Lung,Target
+1906,Lung,Non-target
+1906,Skin,Non-target
+1907,Lymph nodes,Target
+1907,Lymph nodes,Non-target
+1961,Lung,Target
+1961,Liver,Target
+1961,Liver,Target
+1964,Lymph nodes,Target
+1964,Subcutaneous tissue,Non-target
+1964,Lymph nodes,Non-target
+1968,Lymph nodes,Target
+1968,Lymph nodes,Non-target
+1970,Lymph nodes,Target
+1970,Lymph nodes,Non-target
+1973,Lymph nodes,Target
+1973,Lymph nodes,Target
+1973,Lymph nodes,Non-target
+1973,Lymph nodes,Non-target
+2032,Lymph nodes,Target
+2036,Lung,Target
+2036,Chest wall,Target
+2036,Lymph nodes,Target
+2036,Bone,Non-target
+2038,Pericardium,Target
+2038,Subcutaneous tissue,Target
+2038,Lymph nodes,Target
+2038,Adrenal gland,Target
+2038,Abdomen/abdominal wall,Target
+2038,Subcutaneous tissue,Non-target
+2038,Abdomen/abdominal wall,Non-target
+2039,Lung,Target
+2039,Abdomen/abdominal wall,Target
+2039,Muscles,Non-target
+2040,Lymph nodes,Target
+2040,Lymph nodes,Target
+2040,Head and neck,Non-target
+2041,Lung,Target
+2041,Lung,Target
+2041,Lung,Non-target
+2058,Lung,Target
+2058,Lung,Target
+2058,Lung,Non-target
+2058,Other,Non-target
+2073,Diaphragm,Target
+2073,Skin,Non-target
+2093,Liver,Target
+2093,Liver,Target
+2093,Lymph nodes,Target
+2093,Pancreas,Non-target
+2093,Lymph nodes,Non-target
+2093,Lymph nodes,Non-target
+2093,Bone,Non-target
+2093,Lymph nodes,Non-target
+2093,Liver,Non-target
+2093,Lymph nodes,Non-target
+2098,Lymph nodes,Target
+2098,Lymph nodes,Target
+2112,Subcutaneous tissue,Target
+2112,Subcutaneous tissue,Target
+2112,Lung,Target
+2112,Subcutaneous tissue,Non-target
+2112,Subcutaneous tissue,Non-target
+2112,Subcutaneous tissue,Non-target
+2112,Subcutaneous tissue,Non-target
+2113,Lung,Target
+2113,Lymph nodes,Target
+2113,Lymph nodes,Target
+2113,Lung,Non-target
+2113,Lung,Non-target
+2113,Skin,Non-target
+2116,Lung,Target
+2116,Lung,Target
+2116,Lymph nodes,Target
+2116,Lymph nodes,Target
+2116,Subcutaneous tissue,Target
+2116,Lung,Non-target
+2116,Lymph nodes,Non-target
+2116,Lymph nodes,Non-target
+2116,Pleura,Non-target
+2116,Bone,Non-target
+2117,Lymph nodes,Target
+2117,Lymph nodes,Target
+2117,Subcutaneous tissue,Target
+2117,Subcutaneous tissue,Target
+2117,Bone,Target
+2134,Lymph nodes,Target
+2134,Lung,Target
+2134,Lung,Target
+2134,Adrenal gland,Target
+2134,Abdomen/abdominal wall,Target
+2134,Spleen,Non-target
+2135,Bone,Target
+2135,Bone,Target
+2135,Retroperitoneum,Target
+2135,Other,Non-target
+2135,Liver,Non-target
+2135,Bone,Non-target
+2136,Lymph nodes,Target
+2136,Bone,Target
+2136,Bone,Target
+2136,Subcutaneous tissue,Non-target
+2138,Abdomen/abdominal wall,Target
+2138,Other,Target
+2138,Lymph nodes,Non-target
+2138,Abdomen/abdominal wall,Non-target
+2138,Subcutaneous tissue,Non-target
+2140,Bone,Target
+2140,Bone,Target
+2140,Other,Non-target
+2140,Lung,Non-target
+2140,Lung,Non-target
+2148,Adrenal gland,Target
+3007,Lymph nodes,Target
+3011,Lung,Target
+3011,Subcutaneous tissue,Non-target
+3042,Lung,Target
+3042,Bone,Target
+3043,Lymph nodes,Target
+3043,Lung,Target
+3043,Lymph nodes,Target
+3043,Liver,Target
+3043,Liver,Target
+3043,Liver,Non-target
+3043,Lymph nodes,Non-target
+3043,Lymph nodes,Non-target
+3050,Lymph nodes,Target
+3050,Lymph nodes,Target
+3050,Lung,Target
+3050,Lung,Target
+3050,Peritoneum/Omentum,Target
+3050,Other,Non-target
+3074,Lymph nodes,Target
+3074,Lymph nodes,Target
+3074,Subcutaneous tissue,Target
+3074,Subcutaneous tissue,Target
+3104,Lymph nodes,Target
+3104,Lymph nodes,Target
+3104,Liver,Target
+3104,Liver,Non-target
+3104,Lymph nodes,Non-target
+3105,Lung,Target
+3105,Lymph nodes,Non-target
+3597,Lymph nodes,Target
+3597,Lymph nodes,Target
+3597,Lymph nodes,Non-target
+3597,Muscles,Non-target
+3599,Subcutaneous tissue,Target
+3599,Subcutaneous tissue,Target
+3599,Subcutaneous tissue,Non-target
+3600,Lymph nodes,Target
+3600,Lymph nodes,Target
+3600,Lymph nodes,Non-target
+3600,Lymph nodes,Non-target
+3610,Lymph nodes,Target
+3610,Lymph nodes,Target
+3610,Subcutaneous tissue,Non-target
+3629,Lung,Target
+3629,Lung,Non-target
+3629,Lymph nodes,Non-target
+3726,Chest wall,Target
+3726,Chest wall,Target
+3726,Chest wall,Non-target
+3726,Bone,Non-target
+3728,Lymph nodes,Target
+3728,Chest wall,Target
