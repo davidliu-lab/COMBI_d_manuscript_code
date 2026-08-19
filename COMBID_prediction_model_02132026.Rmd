@@ -1,0 +1,5470 @@
+---
+title: "COMBID prediction model and survival analysis"
+author: "Yingxiao Shi(TK)"
+output: html_notebook
+---
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code. 
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Cmd+Shift+Enter*. 
+
+```{r load library, message = FALSE, warning = FALSE, include = FALSE}
+library(tidyverse)
+library(ggrepel)
+library(DT)
+library(here)
+library(data.table)
+library(plotly)
+library(tidyverse)
+library(useful) #helper function corner
+library(readxl)
+library(readr)
+library(finalfit)
+library(ggplot2)
+library(ROCit)
+library(pROC)
+library(InformationValue)
+library(scales)
+library(gridExtra)
+library(sjlabelled)
+library(rpart)
+library(rpart.plot)
+library(epitools)
+library(survival)
+library(survminer)
+
+library(dplyr)
+
+source("us_functions.R")
+```
+
+
+```{r redo the key function}
+draw_confusion_matrix_style <- function(cm, classes = c("RP","NRP")) {
+  stopifnot(length(classes) == 2)
+  classes <- trimws(as.character(classes))
+
+  tab0 <- as.matrix(cm$table)               # rows=Prediction, cols=Reference
+  dimnames(tab0) <- lapply(dimnames(tab0), trimws)
+  tab <- tab0[classes, classes, drop=FALSE] # force order
+
+  # metrics
+  bc <- cm$byClass
+  get_bc <- function(nm) if (!is.null(bc[nm])) as.numeric(bc[nm]) else NA_real_
+  sens <- round(get_bc("Sensitivity"), 3)
+  spec <- round(get_bc("Specificity"), 3)
+  prec <- round(get_bc("Pos Pred Value"), 3)
+  rec  <- round(get_bc("Sensitivity"), 3)
+  f1   <- round(get_bc("F1"), 3)
+  acc  <- round(as.numeric(cm$overall["Accuracy"]), 3)
+  kap  <- if (!is.null(cm$overall["Kappa"])) round(as.numeric(cm$overall["Kappa"]), 3) else NA_real_
+
+  # ---- layout (tighter panel gap) ----
+  layout(matrix(c(1,1,2), nrow=3, byrow=TRUE),
+         heights = c(2.0, 0.02, 1.2))
+
+  ## =========================
+  ## Panel 1: Confusion matrix
+  ## =========================
+  par(mar = c(0.5, 0.5, 0.5, 0.5))  # tighter margins
+  plot.new()
+  plot.window(xlim = c(0, 1), ylim = c(0, 1))
+
+  # manual title (less whitespace than title())
+  text(0.5, 0.94, "CONFUSION MATRIX", cex = 2.2, font = 2)
+
+  # outer frame (slightly taller to use space)
+  rect(0.06, 0.08, 0.94, 0.90, border = "black", lwd = 2)
+
+  # axis titles (nudged up a bit)
+  text(0.50, 0.86, "Actual", font = 2, cex = 1.4)
+  text(0.12, 0.50, "Predicted", srt = 90, font = 2, cex = 1.4)
+
+  # column labels (Actual) closer to boxes
+  text(0.38, 0.76, classes[1], cex = 1.5)
+  text(0.74, 0.76, classes[2], cex = 1.5)
+
+  # row labels (Predicted)
+  text(0.26, 0.58, classes[1], srt = 90, cex = 1.5)
+  text(0.26, 0.26, classes[2], srt = 90, cex = 1.5)
+
+  # ---- tighter 2x2 blocks geometry ----
+  # reduce column gap (0.61 -> 0.63) and make rows touch (0.42)
+  left_x1  <- 0.30
+  left_x2  <- 0.61
+  right_x1 <- 0.63
+  right_x2 <- 0.92
+
+  # control row gap here (try 0.015–0.03)
+  row_gap <- 0.02
+
+  # overall vertical span of the 2x2 blocks
+  y_bottom <- 0.14
+  y_top    <- 0.72
+  mid_y    <- (y_bottom + y_top) / 2
+
+  bot_y1 <- y_bottom
+  bot_y2 <- mid_y - row_gap/2
+  top_y1 <- mid_y + row_gap/2
+  top_y2 <- y_top
+
+  # draw blocks
+  rect(left_x1,  top_y1, left_x2,  top_y2, col="#3C548899", border="black", lwd=2)
+  rect(left_x1,  bot_y1, left_x2,  bot_y2, col="#3C548899", border="black", lwd=2)
+  rect(right_x1, top_y1, right_x2, top_y2, col="#B09C8599", border="black", lwd=2)
+  rect(right_x1, bot_y1, right_x2, bot_y2, col="#B09C8599", border="black", lwd=2)
+
+  # centers for numbers (still correct)
+  xL <- (left_x1 + left_x2) / 2
+  xR <- (right_x1 + right_x2) / 2
+  yT <- (top_y1 + top_y2) / 2
+  yB <- (bot_y1 + bot_y2) / 2
+
+  text(xL, yT, tab[1,1], col = "white", font = 2, cex = 2.0)
+  text(xR, yT, tab[1,2], col = "white", font = 2, cex = 2.0)
+  text(xL, yB, tab[2,1], col = "white", font = 2, cex = 2.0)
+  text(xR, yB, tab[2,2], col = "white", font = 2, cex = 2.0)
+
+  ## ===========
+  ## Panel 2: Details
+  ## ===========
+  par(mar = c(0.5, 0.5, 0.5, 0.5))  # also tighten this panel
+  plot.new()
+  plot.window(xlim = c(0, 1), ylim = c(0, 1))
+
+  # manual title to avoid extra padding
+  text(0.5, 0.94, "DETAILS", cex = 1.6, font = 2)
+
+  rect(0.06, 0.10, 0.94, 0.88, border = "black", lwd = 2)
+
+  # top row: Sens/Spec/Prec/Recall/F1
+  xs   <- c(0.18, 0.38, 0.58, 0.78, 0.90)
+  labs <- c("Sensitivity", "Specificity", "Precision", "Recall", "F1")
+  vals <- c(sens, spec, prec, rec, f1)
+
+  for (i in seq_along(xs)) {
+    text(xs[i], 0.72, labs[i], font = 2, cex = 1.2)
+    text(xs[i], 0.56, ifelse(is.na(vals[i]), "", sprintf("%.3f", vals[i])), cex = 1.2)
+  }
+
+  # bottom row: Accuracy + Kappa
+  text(0.38, 0.32, "Accuracy", font = 2, cex = 1.6)
+  text(0.38, 0.18, sprintf("%.3f", acc), cex = 1.4)
+
+  text(0.72, 0.32, "Kappa", font = 2, cex = 1.6)
+  text(0.72, 0.18, ifelse(is.na(kap), "", sprintf("%.3f", kap)), cex = 1.4)
+
+  invisible(NULL)
+}
+```
+
+
+# new setting of the decision tree
+
+Prediction with LDH
+```{r}
+input_df <- read.csv("../input/COMBID_all_features_8_25_2022.txt", header = TRUE, sep = "\t")
+# Make sure X exists and is unique
+stopifnot("X" %in% colnames(input_df))
+stopifnot(!anyDuplicated(input_df$X))
+
+dr_level = c("NDR", "DR")
+
+# Set rownames from patient id and (optionally) also keep it as a column
+input_df <- input_df %>%
+  mutate(
+    patient_id = X,
+    LDH_cat = if_else(StartLDH.n. == 0, "Normal", "Abnormal"),
+    DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level)
+  )
+
+rownames(input_df) <- input_df$patient_id
+
+training_LDH <- input_df %>%
+  dplyr::select(heterogeneity, LDH_cat, DR) %>% 
+  dplyr::mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+#penalty_matrix <- matrix(c(0, 1, 
+ #                          2, 0), byrow = TRUE, nrow = 2)
+
+lev <- levels(training_LDH$DR)  # c("NDR","DR")
+fp_cost <- 2
+fn_cost <- 1
+loss <- matrix(0, 2, 2, dimnames=list(pred=lev, true=lev))
+loss["DR","NDR"]  <- fp_cost
+loss["NDR","DR"]  <- fn_cost
+
+
+dtree_LDH <- rpart(DR ~ ., 
+                   data = training_LDH, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(maxdepth = 2))
+
+input_dr_LDH <- input_df %>% mutate(DR= factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level))
+
+
+
+pdf(
+  file = "DecisionTree_StartLDH_rpartplot_weighted.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_LDH, yesno = 2, type = 2, 
+           extra = 104)
+
+dev.off()
+
+y_pred_val <- predict(dtree_LDH, input_dr_LDH, type = "class")
+
+y_pred_val <- factor(as.character(y_pred_val), levels = c("DR", "NDR"))
+y_true_val <- factor(as.character(input_dr_LDH$DR), levels = c("DR", "NDR"))
+
+cm_dt <- caret::confusionMatrix(y_pred_val, y_true_val)
+
+pdf(
+file = "DecisionTree_LDH_confusion_matrix_DR_weighted.pdf",
+width = 6,
+height = 6,
+useDingbats = FALSE
+)
+
+comparison_dr = list("DR", "NDR")
+draw_confusion_matrix_style(cm_dt, comparison_dr)
+
+oddsratio.wald(table(y_pred_val, y_true_val))
+
+dev.off()
+
+# 2) Turn prediction factor into a dataframe keyed by rowname
+pred_ldh_df <- data.frame(
+  rowname = rownames(input_dr_LDH),
+  pred_DR = as.character(y_pred_val),
+  stringsAsFactors = FALSE
+)
+
+
+pred_ldh_df$patient_id <- pred_ldh_df$rowname
+
+# export
+combiD_LDH_pred_DR_df <- left_join(input_dr_LDH, pred_ldh_df, by = "patient_id")
+
+write.csv(combiD_LDH_pred_DR_df, "combiD_LDH_pred_DR_02132026.csv", row.names = FALSE)
+
+```
+generate stacked barplot COMBI-d LDH + heterogeneity
+
+
+```{r}
+cm <- matrix(
+  c(
+    11, 10,
+    28, 106
+  ),
+  nrow = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Prediction = c("DR", "NDR"),
+    Truth = c("DR", "NDR")
+  )
+)
+
+plot_df <- as.data.frame(cm)
+
+plot_df_long <- plot_df %>%
+  rownames_to_column(var = "Prediction") %>%
+  pivot_longer(
+    cols = c("DR", "NDR"),
+    names_to = "Truth",
+    values_to = "Freq"
+  ) %>%
+  group_by(Prediction) %>%
+  mutate(
+    proportion = Freq / sum(Freq)
+  ) %>%
+  ungroup()
+
+plot_df_long
+
+
+ft <- fisher.test(cm)
+
+fisher_or <- unname(ft$estimate)
+fisher_ci <- unname(ft$conf.int)
+fisher_p  <- ft$p.value
+
+statistics_label <- sprintf(
+  "OR = %.2f (95%% CI %.2f–%.2f)\nFisher's exact p = %.3f",
+  fisher_or,
+  fisher_ci[1],
+  fisher_ci[2],
+  fisher_p
+)
+
+
+# ------------------------------------------------------------
+# Percentage of true DR within each predicted group
+# ------------------------------------------------------------
+dr_df <- plot_df_long %>%
+  filter(Truth == "DR") %>%
+  left_join(
+    plot_df_long %>%
+      group_by(Prediction) %>%
+      summarise(n_total = sum(Freq), .groups = "drop"),
+    by = "Prediction"
+  ) %>%
+  mutate(
+    Prediction = factor(Prediction, levels = c("DR", "NDR")),
+    label_pct   = percent(proportion, accuracy = 0.1),
+    label_count = paste0(Freq, "/", n_total)
+  )
+
+dr_df
+
+prediction_labels <- setNames(
+  paste0("Predicted ", dr_df$Prediction, "\n(n = ", dr_df$n_total, ")"),
+  dr_df$Prediction
+)
+
+p <- ggplot(
+  dr_df,
+  aes(x = Prediction, y = proportion)
+) +
+  geom_col(
+    width = 0.6,
+    fill = "lightgreen",
+    color = "black",
+    linewidth = 0.8
+  ) +
+  geom_text(
+    aes(label = paste0(label_pct, "\n(", label_count, ")")),
+    vjust = -0.35,
+    size = 4.2,
+    lineheight = 1.05
+  ) +
+  scale_x_discrete(labels = prediction_labels) +
+  scale_y_continuous(
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 1, by = 0.2),
+    limits = c(0, 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  coord_cartesian(ylim = c(0, 1.16), clip = "off") +
+  annotate(
+    "text",
+    x = 1.5,
+    y = 1.10,
+    label = statistics_label,
+    size = 4.2,
+    lineheight = 1.1
+  ) +
+  labs(
+    x = NULL,
+    y = "Observed durable response (%)"
+  ) +
+  theme_classic(base_size = 15) +
+  theme(
+    axis.line   = element_line(color = "black", linewidth = 0.8),
+    axis.ticks  = element_line(color = "black", linewidth = 0.8),
+    axis.text.x = element_text(color = "black", size = 13),
+    axis.text.y = element_text(color = "black", size = 12),
+    axis.title.y = element_text(size = 14),
+    legend.position = "none",
+    plot.margin = margin(t = 15, r = 10, b = 10, l = 10)
+  )
+
+p
+
+figure_path = "/Users/yshi797/Partners HealthCare Dropbox/Yingxiao Shi/COMBI_D_project_manuscript_preparation_2024/scripts/predictive_model/scripts/"
+
+
+ggsave(
+  filename = file.path(
+    figure_path,
+    "decision_tree_prediction_trueDR_bar_LDH_heterogeneity.pdf"
+  ),
+  plot = p,
+  device = cairo_pdf,
+  width = 5,
+  height = 6,
+  units = "in",
+  bg = "white"
+)
+```
+
+
+
+
+```{r}
+
+# ------------------------------------------------------------
+# Colors
+# ------------------------------------------------------------
+
+truth_colors <- c(
+  "NDR" = "coral1",
+  "DR" = "lightgreen"
+)
+
+
+# ------------------------------------------------------------
+# Generate plot
+# ------------------------------------------------------------
+
+p <- ggplot(
+  plot_df_long,
+  aes(
+    x = Prediction,
+    y = proportion,
+    fill = Truth
+  )
+) +
+  geom_col(
+    width = 0.65,
+
+    # Outline around each stacked segment
+    color = "black",
+    linewidth = 0.8
+  ) +
+  scale_fill_manual(
+    values = truth_colors,
+    breaks = c("DR", "NDR"),
+    labels = c("DR", "NDR")
+  ) +
+  scale_x_discrete(
+    labels = prediction_labels
+  ) +
+  scale_y_continuous(
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 1, by = 0.2),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  coord_cartesian(
+    ylim = c(0, 1.16),
+    clip = "off"
+  ) +
+  annotate(
+    "text",
+    x = 1.5,
+    y = 1.07,
+    label = statistics_label,
+    size = 4.2,
+    lineheight = 1.1
+  ) +
+  labs(
+    x = NULL,
+    y = "Proportion",
+    fill = "Observed response"
+  ) +
+  theme_classic(
+    base_size = 15
+  ) +
+  theme(
+    axis.line = element_line(
+      color = "black",
+      linewidth = 0.8
+    ),
+
+    axis.ticks = element_line(
+      color = "black",
+      linewidth = 0.8
+    ),
+
+    axis.text.x = element_text(
+      color = "black",
+      size = 13
+    ),
+
+    axis.text.y = element_text(
+      color = "black",
+      size = 12
+    ),
+
+    axis.title.y = element_text(
+      size = 14
+    ),
+
+    legend.title = element_text(
+      size = 13
+    ),
+
+    legend.text = element_text(
+      size = 12
+    ),
+
+    legend.position = "",
+
+    plot.margin = margin(
+      t = 15,
+      r = 10,
+      b = 10,
+      l = 10
+    )
+  )
+
+
+ggsave(
+  filename = file.path(
+    figure_path,
+    "decision_tree_prediction_stacked_bar_LDH_heterogeneity.pdf"
+  ),
+  plot = p,
+  device = cairo_pdf,
+  width = 5,
+  height = 6,
+  units = "in",
+  bg = "white"
+)
+```
+
+now anti-PD1 using startLDH and heterogeneity
+```{r}
+cm <- matrix(
+  c(
+    1, 3,
+    5, 28
+  ),
+  nrow = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Prediction = c("DR", "NDR"),
+    Truth = c("DR", "NDR")
+  )
+)
+
+plot_df <- as.data.frame(cm)
+
+plot_df_long <- plot_df %>%
+  rownames_to_column(var = "Prediction") %>%
+  pivot_longer(
+    cols = c("DR", "NDR"),
+    names_to = "Truth",
+    values_to = "Freq"
+  ) %>%
+  group_by(Prediction) %>%
+  mutate(
+    proportion = Freq / sum(Freq)
+  ) %>%
+  ungroup()
+
+plot_df_long
+
+prediction_n <- plot_df_long %>%
+  group_by(Prediction) %>%
+  summarise(
+    n = sum(Freq),
+    .groups = "drop"
+  )
+
+prediction_labels <- setNames(
+  paste0(
+    "Predicted ",
+    prediction_n$Prediction,
+    "\n(n=",
+    prediction_n$n,
+    ")"
+  ),
+  prediction_n$Prediction
+)
+
+prediction_labels
+
+
+ft <- fisher.test(cm)
+
+fisher_or <- unname(ft$estimate)
+fisher_ci <- unname(ft$conf.int)
+fisher_p  <- ft$p.value
+
+statistics_label <- sprintf(
+  "OR = %.2f (95%% CI %.2f–%.2f)\nFisher's exact p = %.3f",
+  fisher_or,
+  fisher_ci[1],
+  fisher_ci[2],
+  fisher_p
+)
+
+
+# ------------------------------------------------------------
+# Percentage of true DR within each predicted group
+# ------------------------------------------------------------
+dr_df <- plot_df_long %>%
+  filter(Truth == "DR") %>%
+  left_join(
+    plot_df_long %>%
+      group_by(Prediction) %>%
+      summarise(n_total = sum(Freq), .groups = "drop"),
+    by = "Prediction"
+  ) %>%
+  mutate(
+    Prediction = factor(Prediction, levels = c("DR", "NDR")),
+    label_pct   = percent(proportion, accuracy = 0.1),
+    label_count = paste0(Freq, "/", n_total)
+  )
+
+dr_df
+
+prediction_labels <- setNames(
+  paste0("Predicted ", dr_df$Prediction, "\n(n = ", dr_df$n_total, ")"),
+  dr_df$Prediction
+)
+
+p <- ggplot(
+  dr_df,
+  aes(x = Prediction, y = proportion)
+) +
+  geom_col(
+    width = 0.6,
+    fill = "lightgreen",
+    color = "black",
+    linewidth = 0.8
+  ) +
+  geom_text(
+    aes(label = paste0(label_pct, "\n(", label_count, ")")),
+    vjust = -0.35,
+    size = 4.2,
+    lineheight = 1.05
+  ) +
+  scale_x_discrete(labels = prediction_labels) +
+  scale_y_continuous(
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 1, by = 0.2),
+    limits = c(0, 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  coord_cartesian(ylim = c(0, 1.16), clip = "off") +
+  annotate(
+    "text",
+    x = 1.5,
+    y = 1.10,
+    label = statistics_label,
+    size = 4.2,
+    lineheight = 1.1
+  ) +
+  labs(
+    x = NULL,
+    y = "Observed durable response (%)"
+  ) +
+  theme_classic(base_size = 15) +
+  theme(
+    axis.line   = element_line(color = "black", linewidth = 0.8),
+    axis.ticks  = element_line(color = "black", linewidth = 0.8),
+    axis.text.x = element_text(color = "black", size = 13),
+    axis.text.y = element_text(color = "black", size = 12),
+    axis.title.y = element_text(size = 14),
+    legend.position = "none",
+    plot.margin = margin(t = 15, r = 10, b = 10, l = 10)
+  )
+
+p
+
+figure_path = "/Users/yshi797/Partners HealthCare Dropbox/Yingxiao Shi/COMBI_D_project_manuscript_preparation_2024/scripts/predictive_model/scripts/"
+
+
+ggsave(
+  filename = file.path(
+    figure_path,
+    "decision_tree_prediction_trueDR_bar_LDH_heterogeneity-anti-PD1.pdf"
+  ),
+  plot = p,
+  device = cairo_pdf,
+  width = 5,
+  height = 6,
+  units = "in",
+  bg = "white"
+)
+
+```
+```{r}
+ft <- fisher.test(cm)
+
+fisher_or <- unname(ft$estimate)
+fisher_ci <- unname(ft$conf.int)
+fisher_p  <- ft$p.value
+
+statistics_label <- sprintf(
+  "OR = %.2f (95%% CI %.2f–%.2f)\nFisher's exact p = %.3f",
+  fisher_or,
+  fisher_ci[1],
+  fisher_ci[2],
+  fisher_p
+)
+
+
+# ------------------------------------------------------------
+# Colors
+# ------------------------------------------------------------
+
+truth_colors <- c(
+  "NDR" = "coral1",
+  "DR" = "lightgreen"
+)
+
+
+# ------------------------------------------------------------
+# Generate plot
+# ------------------------------------------------------------
+
+p <- ggplot(
+  plot_df_long,
+  aes(
+    x = Prediction,
+    y = proportion,
+    fill = Truth
+  )
+) +
+  geom_col(
+    width = 0.65,
+
+    # Outline around each stacked segment
+    color = "black",
+    linewidth = 0.8
+  ) +
+  scale_fill_manual(
+    values = truth_colors,
+    breaks = c("DR", "NDR"),
+    labels = c("DR", "NDR")
+  ) +
+  scale_x_discrete(
+    labels = prediction_labels
+  ) +
+  scale_y_continuous(
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 1, by = 0.2),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  coord_cartesian(
+    ylim = c(0, 1.16),
+    clip = "off"
+  ) +
+  annotate(
+    "text",
+    x = 1.5,
+    y = 1.07,
+    label = statistics_label,
+    size = 4.2,
+    lineheight = 1.1
+  ) +
+  labs(
+    x = NULL,
+    y = "Proportion",
+    fill = "Observed response"
+  ) +
+  theme_classic(
+    base_size = 15
+  ) +
+  theme(
+    axis.line = element_line(
+      color = "black",
+      linewidth = 0.8
+    ),
+
+    axis.ticks = element_line(
+      color = "black",
+      linewidth = 0.8
+    ),
+
+    axis.text.x = element_text(
+      color = "black",
+      size = 13
+    ),
+
+    axis.text.y = element_text(
+      color = "black",
+      size = 12
+    ),
+
+    axis.title.y = element_text(
+      size = 14
+    ),
+
+    legend.title = element_text(
+      size = 13
+    ),
+
+    legend.text = element_text(
+      size = 12
+    ),
+
+    legend.position = "",
+
+    plot.margin = margin(
+      t = 15,
+      r = 10,
+      b = 10,
+      l = 10
+    )
+  )
+
+figure_path = "/Users/yshi797/Partners HealthCare Dropbox/Yingxiao Shi/COMBI_D_project_manuscript_preparation_2024/scripts/predictive_model/scripts/"
+
+ggsave(
+  filename = file.path(
+    figure_path,
+    "decision_tree_prediction_stacked_bar_LDH_heterogeneity_anti-PD1.pdf"
+  ),
+  plot = p,
+  device = cairo_pdf,
+  width = 5,
+  height = 6,
+  units = "in",
+  bg = "white"
+)
+```
+
+now generate the decision tree stacked bar for heterogeneity and the sum of lesion dim
+```{r, SLD and heterogeneity}
+cm <- matrix(
+  c(
+    15, 12,
+    24, 104
+  ),
+  nrow = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Prediction = c("DR", "NDR"),
+    Truth = c("DR", "NDR")
+  )
+)
+
+plot_df <- as.data.frame(cm)
+
+plot_df_long <- plot_df %>%
+  rownames_to_column(var = "Prediction") %>%
+  pivot_longer(
+    cols = c("DR", "NDR"),
+    names_to = "Truth",
+    values_to = "Freq"
+  ) %>%
+  group_by(Prediction) %>%
+  mutate(
+    proportion = Freq / sum(Freq)
+  ) %>%
+  ungroup()
+
+plot_df_long
+
+prediction_n <- plot_df_long %>%
+  group_by(Prediction) %>%
+  summarise(
+    n = sum(Freq),
+    .groups = "drop"
+  )
+
+prediction_labels <- setNames(
+  paste0(
+    "Predicted ",
+    prediction_n$Prediction,
+    "\n(n=",
+    prediction_n$n,
+    ")"
+  ),
+  prediction_n$Prediction
+)
+
+prediction_labels
+
+ft <- fisher.test(cm)
+
+fisher_or <- unname(ft$estimate)
+fisher_ci <- unname(ft$conf.int)
+fisher_p  <- ft$p.value
+
+statistics_label <- sprintf(
+  "OR = %.2f (95%% CI %.2f–%.2f)\nFisher's exact p = %.3f",
+  fisher_or,
+  fisher_ci[1],
+  fisher_ci[2],
+  fisher_p
+)
+
+# ------------------------------------------------------------
+# Percentage of true DR within each predicted group
+# ------------------------------------------------------------
+dr_df <- plot_df_long %>%
+  filter(Truth == "DR") %>%
+  left_join(
+    plot_df_long %>%
+      group_by(Prediction) %>%
+      summarise(n_total = sum(Freq), .groups = "drop"),
+    by = "Prediction"
+  ) %>%
+  mutate(
+    Prediction = factor(Prediction, levels = c("DR", "NDR")),
+    label_pct   = percent(proportion, accuracy = 0.1),
+    label_count = paste0(Freq, "/", n_total)
+  )
+
+dr_df
+
+prediction_labels <- setNames(
+  paste0("Predicted ", dr_df$Prediction, "\n(n = ", dr_df$n_total, ")"),
+  dr_df$Prediction
+)
+
+p <- ggplot(
+  dr_df,
+  aes(x = Prediction, y = proportion)
+) +
+  geom_col(
+    width = 0.6,
+    fill = "lightgreen",
+    color = "black",
+    linewidth = 0.8
+  ) +
+  geom_text(
+    aes(label = paste0(label_pct, "\n(", label_count, ")")),
+    vjust = -0.35,
+    size = 4.2,
+    lineheight = 1.05
+  ) +
+  scale_x_discrete(labels = prediction_labels) +
+  scale_y_continuous(
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 1, by = 0.2),
+    limits = c(0, 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  coord_cartesian(ylim = c(0, 1.16), clip = "off") +
+  annotate(
+    "text",
+    x = 1.5,
+    y = 1.10,
+    label = statistics_label,
+    size = 4.2,
+    lineheight = 1.1
+  ) +
+  labs(
+    x = NULL,
+    y = "Observed durable response (%)"
+  ) +
+  theme_classic(base_size = 15) +
+  theme(
+    axis.line   = element_line(color = "black", linewidth = 0.8),
+    axis.ticks  = element_line(color = "black", linewidth = 0.8),
+    axis.text.x = element_text(color = "black", size = 13),
+    axis.text.y = element_text(color = "black", size = 12),
+    axis.title.y = element_text(size = 14),
+    legend.position = "none",
+    plot.margin = margin(t = 15, r = 10, b = 10, l = 10)
+  )
+
+p
+
+figure_path = "/Users/yshi797/Partners HealthCare Dropbox/Yingxiao Shi/COMBI_D_project_manuscript_preparation_2024/scripts/predictive_model/scripts/"
+
+
+ggsave(
+  filename = file.path(
+    figure_path,
+    "decision_tree_prediction_trueDR_bar_LDH_SLD.pdf"
+  ),
+  plot = p,
+  device = cairo_pdf,
+  width = 5,
+  height = 6,
+  units = "in",
+  bg = "white"
+)
+
+
+```
+```{r}
+# ------------------------------------------------------------
+# Colors
+# ------------------------------------------------------------
+
+truth_colors <- c(
+  "NDR" = "coral1",
+  "DR" = "lightgreen"
+)
+
+
+# ------------------------------------------------------------
+# Generate plot
+# ------------------------------------------------------------
+
+p <- ggplot(
+  plot_df_long,
+  aes(
+    x = Prediction,
+    y = proportion,
+    fill = Truth
+  )
+) +
+  geom_col(
+    width = 0.65,
+
+    # Outline around each stacked segment
+    color = "black",
+    linewidth = 0.8
+  ) +
+  scale_fill_manual(
+    values = truth_colors,
+    breaks = c("DR", "NDR"),
+    labels = c("DR", "NDR")
+  ) +
+  scale_x_discrete(
+    labels = prediction_labels
+  ) +
+  scale_y_continuous(
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 1, by = 0.2),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  coord_cartesian(
+    ylim = c(0, 1.16),
+    clip = "off"
+  ) +
+  annotate(
+    "text",
+    x = 1.5,
+    y = 1.07,
+    label = statistics_label,
+    size = 4.2,
+    lineheight = 1.1
+  ) +
+  labs(
+    x = NULL,
+    y = "Proportion",
+    fill = "Observed response"
+  ) +
+  theme_classic(
+    base_size = 15
+  ) +
+  theme(
+    axis.line = element_line(
+      color = "black",
+      linewidth = 0.8
+    ),
+
+    axis.ticks = element_line(
+      color = "black",
+      linewidth = 0.8
+    ),
+
+    axis.text.x = element_text(
+      color = "black",
+      size = 13
+    ),
+
+    axis.text.y = element_text(
+      color = "black",
+      size = 12
+    ),
+
+    axis.title.y = element_text(
+      size = 14
+    ),
+
+    legend.title = element_text(
+      size = 13
+    ),
+
+    legend.text = element_text(
+      size = 12
+    ),
+
+    legend.position = "",
+
+    plot.margin = margin(
+      t = 15,
+      r = 10,
+      b = 10,
+      l = 10
+    )
+  )
+
+figure_path = "/Users/yshi797/Partners HealthCare Dropbox/Yingxiao Shi/COMBI_D_project_manuscript_preparation_2024/scripts/predictive_model/scripts/"
+
+ggsave(
+  filename = file.path(
+    figure_path,
+    "decision_tree_prediction_stacked_bar_SLD_heterogeneity_COMBId.pdf"
+  ),
+  plot = p,
+  device = cairo_pdf,
+  width = 5,
+  height = 6,
+  units = "in",
+  bg = "white"
+)
+```
+
+Generate the decision tree stacked bar for heterogeneity and number of metastatic sites
+```{r, heterogeneity & number of metastatic sites}
+cm <- matrix(
+  c(
+    15, 14,
+    24, 102
+  ),
+  nrow = 2,
+  byrow = TRUE,
+  dimnames = list(
+    Prediction = c("DR", "NDR"),
+    Truth = c("DR", "NDR")
+  )
+)
+
+plot_df <- as.data.frame(cm)
+
+plot_df_long <- plot_df %>%
+  rownames_to_column(var = "Prediction") %>%
+  pivot_longer(
+    cols = c("DR", "NDR"),
+    names_to = "Truth",
+    values_to = "Freq"
+  ) %>%
+  group_by(Prediction) %>%
+  mutate(
+    proportion = Freq / sum(Freq)
+  ) %>%
+  ungroup()
+
+plot_df_long
+
+prediction_n <- plot_df_long %>%
+  group_by(Prediction) %>%
+  summarise(
+    n = sum(Freq),
+    .groups = "drop"
+  )
+
+prediction_labels <- setNames(
+  paste0(
+    "Predicted ",
+    prediction_n$Prediction,
+    "\n(n=",
+    prediction_n$n,
+    ")"
+  ),
+  prediction_n$Prediction
+)
+
+prediction_labels
+
+ft <- fisher.test(cm)
+
+fisher_or <- unname(ft$estimate)
+fisher_ci <- unname(ft$conf.int)
+fisher_p  <- ft$p.value
+
+statistics_label <- sprintf(
+  "OR = %.2f (95%% CI %.2f–%.2f)\nFisher's exact p = %.3f",
+  fisher_or,
+  fisher_ci[1],
+  fisher_ci[2],
+  fisher_p
+)
+
+# ------------------------------------------------------------
+# Percentage of true DR within each predicted group
+# ------------------------------------------------------------
+dr_df <- plot_df_long %>%
+  filter(Truth == "DR") %>%
+  left_join(
+    plot_df_long %>%
+      group_by(Prediction) %>%
+      summarise(n_total = sum(Freq), .groups = "drop"),
+    by = "Prediction"
+  ) %>%
+  mutate(
+    Prediction = factor(Prediction, levels = c("DR", "NDR")),
+    label_pct   = percent(proportion, accuracy = 0.1),
+    label_count = paste0(Freq, "/", n_total)
+  )
+
+dr_df
+
+prediction_labels <- setNames(
+  paste0("Predicted ", dr_df$Prediction, "\n(n = ", dr_df$n_total, ")"),
+  dr_df$Prediction
+)
+
+p <- ggplot(
+  dr_df,
+  aes(x = Prediction, y = proportion)
+) +
+  geom_col(
+    width = 0.6,
+    fill = "lightgreen",
+    color = "black",
+    linewidth = 0.8
+  ) +
+  geom_text(
+    aes(label = paste0(label_pct, "\n(", label_count, ")")),
+    vjust = -0.35,
+    size = 4.2,
+    lineheight = 1.05
+  ) +
+  scale_x_discrete(labels = prediction_labels) +
+  scale_y_continuous(
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 1, by = 0.2),
+    limits = c(0, 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  coord_cartesian(ylim = c(0, 1.16), clip = "off") +
+  annotate(
+    "text",
+    x = 1.5,
+    y = 1.10,
+    label = statistics_label,
+    size = 4.2,
+    lineheight = 1.1
+  ) +
+  labs(
+    x = NULL,
+    y = "Observed durable response (%)"
+  ) +
+  theme_classic(base_size = 15) +
+  theme(
+    axis.line   = element_line(color = "black", linewidth = 0.8),
+    axis.ticks  = element_line(color = "black", linewidth = 0.8),
+    axis.text.x = element_text(color = "black", size = 13),
+    axis.text.y = element_text(color = "black", size = 12),
+    axis.title.y = element_text(size = 14),
+    legend.position = "none",
+    plot.margin = margin(t = 15, r = 10, b = 10, l = 10)
+  )
+
+p
+
+figure_path = "/Users/yshi797/Partners HealthCare Dropbox/Yingxiao Shi/COMBI_D_project_manuscript_preparation_2024/scripts/predictive_model/scripts/"
+
+
+ggsave(
+  filename = file.path(
+    figure_path,
+    "decision_tree_prediction_trueDR_bar_LDH_NumSites.pdf"
+  ),
+  plot = p,
+  device = cairo_pdf,
+  width = 5,
+  height = 6,
+  units = "in",
+  bg = "white"
+)
+
+```
+```{r}
+
+
+# ------------------------------------------------------------
+# Colors
+# ------------------------------------------------------------
+
+truth_colors <- c(
+  "NDR" = "coral1",
+  "DR" = "lightgreen"
+)
+
+
+# ------------------------------------------------------------
+# Generate plot
+# ------------------------------------------------------------
+
+p <- ggplot(
+  plot_df_long,
+  aes(
+    x = Prediction,
+    y = proportion,
+    fill = Truth
+  )
+) +
+  geom_col(
+    width = 0.65,
+
+    # Outline around each stacked segment
+    color = "black",
+    linewidth = 0.8
+  ) +
+  scale_fill_manual(
+    values = truth_colors,
+    breaks = c("DR", "NDR"),
+    labels = c("DR", "NDR")
+  ) +
+  scale_x_discrete(
+    labels = prediction_labels
+  ) +
+  scale_y_continuous(
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 1, by = 0.2),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  coord_cartesian(
+    ylim = c(0, 1.16),
+    clip = "off"
+  ) +
+  annotate(
+    "text",
+    x = 1.5,
+    y = 1.07,
+    label = statistics_label,
+    size = 4.2,
+    lineheight = 1.1
+  ) +
+  labs(
+    x = NULL,
+    y = "Proportion",
+    fill = "Observed response"
+  ) +
+  theme_classic(
+    base_size = 15
+  ) +
+  theme(
+    axis.line = element_line(
+      color = "black",
+      linewidth = 0.8
+    ),
+
+    axis.ticks = element_line(
+      color = "black",
+      linewidth = 0.8
+    ),
+
+    axis.text.x = element_text(
+      color = "black",
+      size = 13
+    ),
+
+    axis.text.y = element_text(
+      color = "black",
+      size = 12
+    ),
+
+    axis.title.y = element_text(
+      size = 14
+    ),
+
+    legend.title = element_text(
+      size = 13
+    ),
+
+    legend.text = element_text(
+      size = 12
+    ),
+
+    legend.position = "",
+
+    plot.margin = margin(
+      t = 15,
+      r = 10,
+      b = 10,
+      l = 10
+    )
+  )
+
+figure_path = "/Users/yshi797/Partners HealthCare Dropbox/Yingxiao Shi/COMBI_D_project_manuscript_preparation_2024/scripts/predictive_model/scripts/"
+
+ggsave(
+  filename = file.path(
+    figure_path,
+    "decision_tree_prediction_stacked_bar_numsites_heterogeneity_COMBId.pdf"
+  ),
+  plot = p,
+  device = cairo_pdf,
+  width = 5,
+  height = 6,
+  units = "in",
+  bg = "white"
+)
+```
+
+
+
+c5-fold crossvalidation
+```{r}
+set.seed(2026)
+
+input_df <- read.csv(
+  "../input/COMBID_all_features_8_25_2022.txt",
+  header = TRUE,
+  sep = "\t"
+)
+
+stopifnot("X" %in% colnames(input_df))
+stopifnot(!anyDuplicated(input_df$X))
+
+dr_levels <- c("NDR", "DR")
+
+training_LDH <- input_df %>%
+  transmute(
+    patient_id = X,
+
+    heterogeneity = as.numeric(heterogeneity),
+
+    LDH_cat = factor(
+      if_else(StartLDH.n. == 0, "Normal", "Abnormal"),
+      levels = c("Normal", "Abnormal")
+    ),
+
+    DR = factor(
+      if_else(Durable.Response == 1, "DR", "NDR"),
+      levels = dr_levels
+    )
+  ) %>%
+  filter(
+    !is.na(patient_id),
+    !is.na(heterogeneity),
+    !is.na(LDH_cat),
+    !is.na(DR)
+  )
+
+table(training_LDH$DR)
+```
+
+
+```{r}
+fp_cost <- 2
+fn_cost <- 1
+
+loss_matrix <- matrix(
+  0,
+  nrow = 2,
+  ncol = 2,
+  dimnames = list(
+    predicted = dr_levels,
+    true = dr_levels
+  )
+)
+
+# False positive:
+# predicted DR, but true class is NDR
+loss_matrix["DR", "NDR"] <- fp_cost
+
+# False negative:
+# predicted NDR, but true class is DR
+loss_matrix["NDR", "DR"] <- fn_cost
+
+loss_matrix
+```
+```{r}
+set.seed(2026)
+
+# ------------------------------------------------------------
+# 1. Create stratified five-fold split
+# ------------------------------------------------------------
+
+folds <- caret::createFolds(
+  y = training_LDH$DR,
+  k = 5,
+  list = TRUE,
+  returnTrain = FALSE
+)
+
+cv_predictions <- vector(
+  mode = "list",
+  length = length(folds)
+)
+
+cv_models <- vector(
+  mode = "list",
+  length = length(folds)
+)
+
+cv_fold_metrics <- vector(
+  mode = "list",
+  length = length(folds)
+)
+
+```
+
+```{r}
+training_LDH$patient_id <- rownames(training_LDH)
+```
+
+
+```{r}
+# ------------------------------------------------------------
+# 2. Fit and evaluate one model per fold
+# ------------------------------------------------------------
+
+for (fold_id in seq_along(folds)) {
+
+  test_index <- folds[[fold_id]]
+
+  train_fold <- training_LDH[
+    -test_index,
+    ,
+    drop = FALSE
+  ]
+
+  test_fold <- training_LDH[
+    test_index,
+    ,
+    drop = FALSE
+  ]
+
+  # ----------------------------------------------------------
+  # Fit model using only the training portion
+  # ----------------------------------------------------------
+
+  fold_model <- rpart(
+    DR ~ heterogeneity + LDH_cat,
+    data = train_fold,
+    method = "class",
+    parms = list(
+      loss = loss_matrix
+    ),
+    control = rpart.control(
+      maxdepth = 2
+    )
+  )
+
+  # ----------------------------------------------------------
+  # Predict only the held-out test patients
+  # ----------------------------------------------------------
+
+  fold_prediction <- predict(
+    fold_model,
+    newdata = test_fold,
+    type = "class"
+  )
+
+  fold_prediction <- factor(
+    as.character(fold_prediction),
+    levels = dr_levels
+  )
+
+  fold_truth <- factor(
+    as.character(test_fold$DR),
+    levels = dr_levels
+  )
+
+  # ----------------------------------------------------------
+  # Save patient-level out-of-fold predictions
+  # ----------------------------------------------------------
+
+  cv_predictions[[fold_id]] <- data.frame(
+    patient_id = test_fold$patient_id,
+    fold = fold_id,
+    true_DR = fold_truth,
+    predicted_DR = fold_prediction,
+    stringsAsFactors = FALSE
+  )
+
+  cv_models[[fold_id]] <- fold_model
+
+  # ----------------------------------------------------------
+  # Calculate confusion matrix separately for this fold
+  # ----------------------------------------------------------
+
+  cm_fold <- caret::confusionMatrix(
+    data = fold_prediction,
+    reference = fold_truth,
+    positive = "DR"
+  )
+
+  fold_table <- cm_fold$table
+
+  # Rows = prediction; columns = reference
+  TP <- unname(fold_table["DR", "DR"])
+  FP <- unname(fold_table["DR", "NDR"])
+  TN <- unname(fold_table["NDR", "NDR"])
+  FN <- unname(fold_table["NDR", "DR"])
+
+  cv_fold_metrics[[fold_id]] <- data.frame(
+    Fold = fold_id,
+
+    N_test = nrow(test_fold),
+
+    N_true_DR = sum(fold_truth == "DR"),
+    N_true_NDR = sum(fold_truth == "NDR"),
+
+    N_predicted_DR = sum(fold_prediction == "DR"),
+    N_predicted_NDR = sum(fold_prediction == "NDR"),
+
+    TP = TP,
+    FP = FP,
+    TN = TN,
+    FN = FN,
+
+    Accuracy = unname(
+      cm_fold$overall["Accuracy"]
+    ),
+
+    Sensitivity_DR = unname(
+      cm_fold$byClass["Sensitivity"]
+    ),
+
+    Specificity_DR = unname(
+      cm_fold$byClass["Specificity"]
+    ),
+
+    Precision_DR = unname(
+      cm_fold$byClass["Pos Pred Value"]
+    ),
+
+    Negative_predictive_value = unname(
+      cm_fold$byClass["Neg Pred Value"]
+    ),
+
+    Balanced_accuracy = unname(
+      cm_fold$byClass["Balanced Accuracy"]
+    )
+  )
+}
+
+```
+
+
+```{r}
+# ------------------------------------------------------------
+# 3. Combine predictions from all five held-out folds
+# ------------------------------------------------------------
+
+cv_prediction_df <- bind_rows(
+  cv_predictions
+)
+
+cv_prediction_df <- cv_prediction_df %>%
+  mutate(
+    true_DR = factor(
+      true_DR,
+      levels = dr_levels
+    ),
+
+    predicted_DR = factor(
+      predicted_DR,
+      levels = dr_levels
+    )
+  )
+
+```
+
+```{r}
+# ------------------------------------------------------------
+# 4. Quality-control checks
+# ------------------------------------------------------------
+
+# Each patient should have exactly one held-out prediction
+stopifnot(
+  nrow(cv_prediction_df) ==
+    nrow(training_LDH)
+)
+
+stopifnot(
+  !anyDuplicated(
+    cv_prediction_df$patient_id
+  )
+)
+
+# Number of patients in each fold
+table(cv_prediction_df$fold)
+
+# Number of DR and NDR patients in each fold
+table(
+  Fold = cv_prediction_df$fold,
+  True_class = cv_prediction_df$true_DR
+)
+
+```
+```{r}
+# ============================================================
+# PART A: POOLED OUT-OF-FOLD PERFORMANCE
+# ============================================================
+
+cm_cv_pooled <- caret::confusionMatrix(
+  data = cv_prediction_df$predicted_DR,
+  reference = cv_prediction_df$true_DR,
+  positive = "DR"
+)
+
+cm_cv_pooled
+```
+```{r}
+pooled_confusion_table <- table(
+  Prediction = cv_prediction_df$predicted_DR,
+  Reference = cv_prediction_df$true_DR
+)
+
+pooled_confusion_table
+```
+
+```{r}
+pooled_cv_metrics <- data.frame(
+  Summary_type = "Pooled out-of-fold",
+
+  Accuracy = unname(
+    cm_cv_pooled$overall["Accuracy"]
+  ),
+
+  Sensitivity_DR = unname(
+    cm_cv_pooled$byClass["Sensitivity"]
+  ),
+
+  Specificity_DR = unname(
+    cm_cv_pooled$byClass["Specificity"]
+  ),
+
+  Precision_DR = unname(
+    cm_cv_pooled$byClass["Pos Pred Value"]
+  ),
+
+  Negative_predictive_value = unname(
+    cm_cv_pooled$byClass["Neg Pred Value"]
+  ),
+
+  Balanced_accuracy = unname(
+    cm_cv_pooled$byClass["Balanced Accuracy"]
+  )
+)
+
+pooled_cv_metrics
+```
+```{r}
+fold_metrics_df <- bind_rows(
+  cv_fold_metrics
+)
+
+fold_metrics_df
+```
+```{r}
+fold_metrics_display <- fold_metrics_df %>%
+  select(
+    Fold,
+    N_test,
+    N_true_DR,
+    N_true_NDR,
+    TP,
+    FP,
+    TN,
+    FN,
+    Accuracy,
+    Precision_DR,
+    Sensitivity_DR,
+    Specificity_DR,
+    Balanced_accuracy
+  )
+
+fold_metrics_display
+```
+```{r}
+metric_columns <- c(
+  "Accuracy",
+  "Sensitivity_DR",
+  "Specificity_DR",
+  "Precision_DR",
+  "Negative_predictive_value",
+  "Balanced_accuracy"
+)
+
+fold_metrics_summary <- fold_metrics_df %>%
+  summarise(
+    across(
+      all_of(metric_columns),
+
+      list(
+        Mean = ~ mean(.x, na.rm = TRUE),
+        SD = ~ sd(.x, na.rm = TRUE),
+        Median = ~ median(.x, na.rm = TRUE),
+        Min = ~ min(.x, na.rm = TRUE),
+        Max = ~ max(.x, na.rm = TRUE)
+      ),
+
+      .names = "{.col}_{.fn}"
+    )
+  )
+
+fold_metrics_summary
+```
+```{r}
+fold_metrics_summary_long <- bind_rows(
+  lapply(
+    metric_columns,
+    function(metric_name) {
+
+      values <- fold_metrics_df[[metric_name]]
+
+      data.frame(
+        Metric = metric_name,
+        Mean = mean(values, na.rm = TRUE),
+        SD = sd(values, na.rm = TRUE),
+        Median = median(values, na.rm = TRUE),
+        Minimum = min(values, na.rm = TRUE),
+        Maximum = max(values, na.rm = TRUE),
+        N_nonmissing = sum(!is.na(values))
+      )
+    }
+  )
+)
+
+fold_metrics_summary_long
+```
+```{r}
+# Replace fold_metrics_summary_long with your actual summary dataframe name
+plot_metrics_df <- fold_metrics_summary_long %>%
+  filter(
+    Metric %in% c(
+      "Accuracy",
+      "Precision_DR",
+      "Sensitivity_DR",
+      "Specificity_DR",
+      "Balanced_accuracy"
+    )
+  ) %>%
+  mutate(
+    Metric_label = recode(
+      Metric,
+      "Accuracy" = "Accuracy",
+      "Precision_DR" = "Precision (DR)",
+      "Sensitivity_DR" = "Sensitivity (DR)",
+      "Specificity_DR" = "Specificity (DR)",
+      "Balanced_accuracy" = "Balanced accuracy"
+    ),
+    lower_sd = pmax(Mean - SD, 0),
+    upper_sd = pmin(Mean + SD, 1)
+  )
+
+plot_metrics_df
+```
+
+
+
+```{r}
+p_cv_metrics <- ggplot(
+  plot_metrics_df,
+  aes(
+    x = Mean,
+    y = fct_rev(Metric_label)
+  )
+) +
+  geom_errorbarh(
+    aes(
+      xmin = lower_sd,
+      xmax = upper_sd
+    ),
+    height = 0.18,
+    linewidth = 0.8
+  ) +
+  geom_point(
+    size = 3.5
+  ) +
+  geom_text(
+    aes(
+      label = sprintf("%.2f", Mean)
+    ),
+    hjust = -0.8,
+    size = 4
+  ) +
+  scale_x_continuous(
+    limits = c(0, 1.08),
+    breaks = seq(0, 1, by = 0.2),
+    labels = percent_format(accuracy = 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  labs(
+    title = "Five-fold cross-validation performance",
+    subtitle = "Mean ± SD across validation folds",
+    x = "Performance",
+    y = NULL
+  ) +
+  theme_classic(
+    base_size = 15
+  ) +
+  theme(
+    axis.line.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    plot.title = element_text(
+      face = "bold"
+    )
+  )
+
+p_cv_metrics
+
+ggsave(
+  filename = file.path(
+    figure_path,
+    "fivefold_cross_validation_metrics.pdf"
+  ),
+  plot = p_cv_metrics,
+  device = cairo_pdf,
+  width = 7,
+  height = 3.5,
+  units = "in",
+  bg = "white"
+)
+```
+
+
+
+
+```{r}
+# ------------------------------------------------------------
+# Make sure the outcome has consistent class levels
+# ------------------------------------------------------------
+
+training_LDH <- training_LDH %>%
+  mutate(
+    DR = factor(DR, levels = dr_levels)
+  )
+
+n_patients <- nrow(training_LDH)
+
+loocv_predictions <- vector(
+  mode = "list",
+  length = n_patients
+)
+
+loocv_models <- vector(
+  mode = "list",
+  length = n_patients
+)
+```
+
+```{r}
+# ------------------------------------------------------------
+# Leave-one-out cross-validation
+# ------------------------------------------------------------
+
+for (test_index in seq_len(n_patients)) {
+
+  # Hold out one patient
+  train_fold <- training_LDH[
+    -test_index,
+    ,
+    drop = FALSE
+  ]
+
+  test_fold <- training_LDH[
+    test_index,
+    ,
+    drop = FALSE
+  ]
+
+  # Fit the model on all remaining patients
+  loocv_model <- rpart(
+    DR ~ heterogeneity + LDH_cat,
+    data = train_fold,
+    method = "class",
+    parms = list(
+      loss = loss_matrix
+    ),
+    control = rpart.control(
+      maxdepth = 2
+    )
+  )
+
+  # Predict the single held-out patient
+  loocv_prediction <- predict(
+    loocv_model,
+    newdata = test_fold,
+    type = "class"
+  )
+
+  loocv_prediction <- factor(
+    as.character(loocv_prediction),
+    levels = dr_levels
+  )
+
+  loocv_predictions[[test_index]] <- data.frame(
+    patient_id = test_fold$patient_id,
+    iteration = test_index,
+    true_DR = factor(
+      as.character(test_fold$DR),
+      levels = dr_levels
+    ),
+    predicted_DR = loocv_prediction,
+    stringsAsFactors = FALSE
+  )
+
+  loocv_models[[test_index]] <- loocv_model
+}
+```
+
+```{r}
+loocv_prediction_df <- bind_rows(
+  loocv_predictions
+) %>%
+  mutate(
+    true_DR = factor(
+      true_DR,
+      levels = dr_levels
+    ),
+    predicted_DR = factor(
+      predicted_DR,
+      levels = dr_levels
+    )
+  )
+```
+
+```{r}
+stopifnot(
+  nrow(loocv_prediction_df) ==
+    nrow(training_LDH)
+)
+
+stopifnot(
+  !anyDuplicated(
+    loocv_prediction_df$patient_id
+  )
+)
+```
+
+```{r}
+cm_loocv <- caret::confusionMatrix(
+  data = loocv_prediction_df$predicted_DR,
+  reference = loocv_prediction_df$true_DR,
+  positive = "DR"
+)
+
+cm_loocv
+```
+```{r}
+loocv_metrics <- data.frame(
+  Method = "LOOCV",
+
+  Accuracy = unname(
+    cm_loocv$overall["Accuracy"]
+  ),
+
+  Sensitivity_DR = unname(
+    cm_loocv$byClass["Sensitivity"]
+  ),
+
+  Specificity_DR = unname(
+    cm_loocv$byClass["Specificity"]
+  ),
+
+  Precision_DR = unname(
+    cm_loocv$byClass["Pos Pred Value"]
+  ),
+
+  Negative_predictive_value = unname(
+    cm_loocv$byClass["Neg Pred Value"]
+  ),
+
+  Balanced_accuracy = unname(
+    cm_loocv$byClass["Balanced Accuracy"]
+  ),
+
+  F1 = unname(
+    cm_loocv$byClass["F1"]
+  )
+)
+
+loocv_metrics
+```
+
+```{r}
+# ============================================================
+# REPEATED 5-FOLD CROSS-VALIDATION
+# Same model spec as the single-run 5-fold block above, repeated
+# across many random fold assignments. Within each repeat, the 5
+# folds' out-of-fold predictions are POOLED into one confusion
+# matrix (covering all ~155 patients) before computing.  metrics --
+# this avoids the noisy small-n-per-fold metrics (e.g. Fold 3's
+# near-chance result) that a single split can produce, and gives
+# a distribution of pooled estimates across repeats instead.
+# ============================================================
+set.seed(2026)
+n_repeats <- 20
+
+repeated_cv_predictions   <- vector("list", n_repeats)
+repeated_cv_pooled_metrics <- vector("list", n_repeats)
+
+for (repeat_id in seq_len(n_repeats)) {
+
+  folds <- caret::createFolds(
+    y = training_LDH$DR,
+    k = 5,
+    list = TRUE,
+    returnTrain = FALSE
+  )
+
+  fold_preds <- vector("list", length(folds))
+
+  for (fold_id in seq_along(folds)) {
+
+    test_index <- folds[[fold_id]]
+    train_fold <- training_LDH[-test_index, , drop = FALSE]
+    test_fold  <- training_LDH[test_index,  , drop = FALSE]
+
+    fold_model <- rpart(
+      DR ~ heterogeneity + LDH_cat,
+      data = train_fold,
+      method = "class",
+      parms = list(loss = loss_matrix),
+      control = rpart.control(maxdepth = 2)
+    )
+
+    fold_prediction <- predict(fold_model, newdata = test_fold, type = "class")
+    fold_prediction <- factor(as.character(fold_prediction), levels = dr_levels)
+    fold_truth <- factor(as.character(test_fold$DR), levels = dr_levels)
+
+    fold_preds[[fold_id]] <- data.frame(
+      patient_id   = test_fold$patient_id,
+      repeat_id    = repeat_id,
+      fold         = fold_id,
+      true_DR      = fold_truth,
+      predicted_DR = fold_prediction,
+      stringsAsFactors = FALSE
+    )
+  }
+
+  repeat_pred_df <- bind_rows(fold_preds)
+
+  # every patient predicted exactly once within this repeat
+  stopifnot(nrow(repeat_pred_df) == nrow(training_LDH))
+  stopifnot(!anyDuplicated(repeat_pred_df$patient_id))
+
+  repeat_pred_df <- repeat_pred_df %>%
+    mutate(
+      true_DR      = factor(true_DR, levels = dr_levels),
+      predicted_DR = factor(predicted_DR, levels = dr_levels)
+    )
+
+  repeated_cv_predictions[[repeat_id]] <- repeat_pred_df
+
+  cm_repeat <- caret::confusionMatrix(
+    data      = repeat_pred_df$predicted_DR,
+    reference = repeat_pred_df$true_DR,
+    positive  = "DR"
+  )
+
+  repeated_cv_pooled_metrics[[repeat_id]] <- data.frame(
+    Repeat = repeat_id,
+    Accuracy = unname(cm_repeat$overall["Accuracy"]),
+    Sensitivity_DR = unname(cm_repeat$byClass["Sensitivity"]),
+    Specificity_DR = unname(cm_repeat$byClass["Specificity"]),
+    Precision_DR = unname(cm_repeat$byClass["Pos Pred Value"]),
+    Negative_predictive_value = unname(cm_repeat$byClass["Neg Pred Value"]),
+    Balanced_accuracy = unname(cm_repeat$byClass["Balanced Accuracy"])
+  )
+}
+
+repeated_cv_metrics_df <- bind_rows(repeated_cv_pooled_metrics)
+repeated_cv_metrics_df
+```
+
+```{r}
+# ------------------------------------------------------------
+# Summary across the 50 repeats (mean/SD/median/min/max), same
+# layout as your single-run fold_metrics_summary_long, plus a
+# 95% empirical interval (2.5th/97.5th percentile across repeats)
+# ------------------------------------------------------------
+repeated_cv_summary <- bind_rows(
+  lapply(metric_columns, function(metric_name) {
+    values <- repeated_cv_metrics_df[[metric_name]]
+    data.frame(
+      Metric = metric_name,
+      Mean = mean(values, na.rm = TRUE),
+      SD = sd(values, na.rm = TRUE),
+      Median = median(values, na.rm = TRUE),
+      Minimum = min(values, na.rm = TRUE),
+      Maximum = max(values, na.rm = TRUE),
+      CI95_lower = quantile(values, 0.025, na.rm = TRUE),
+      CI95_upper = quantile(values, 0.975, na.rm = TRUE),
+      N_repeats = sum(!is.na(values))
+    )
+  })
+)
+repeated_cv_summary
+```
+
+```{r}
+# ------------------------------------------------------------
+# Side-by-side comparison: resubstitution vs. single 5-fold vs.
+# repeated 5-fold (mean of pooled-per-repeat estimates) vs. LOOCV
+# ------------------------------------------------------------
+comparison_table <- data.frame(
+  Metric = metric_columns,
+  Resubstitution = c(
+    NA_real_,  # fill in from cm_dt / your original confusion matrix if desired
+    NA_real_,
+    NA_real_,
+    NA_real_,
+    NA_real_,
+    NA_real_
+  ),
+  Single_5fold_mean = sapply(metric_columns, function(m) mean(fold_metrics_df[[m]], na.rm = TRUE)),
+  Repeated_5fold_mean = sapply(metric_columns, function(m) mean(repeated_cv_metrics_df[[m]], na.rm = TRUE)),
+  LOOCV = c(
+    loocv_metrics$Accuracy,
+    loocv_metrics$Sensitivity_DR,
+    loocv_metrics$Specificity_DR,
+    loocv_metrics$Precision_DR,
+    loocv_metrics$Negative_predictive_value,
+    loocv_metrics$Balanced_accuracy
+  )
+)
+comparison_table
+```
+
+
+
+
+cross-validation from claude
+```{r}
+input_df <- input_df %>%
+  mutate(
+    patient_id = X,
+    LDH_cat = if_else(StartLDH.n. == 0, "Normal", "Abnormal"),
+    DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level)
+  )
+rownames(input_df) <- input_df$patient_id
+ 
+training_LDH <- input_df %>%
+  dplyr::select(heterogeneity, LDH_cat, DR) %>%
+  dplyr::mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    DR      = factor(DR, levels = c("NDR", "DR")))
+ 
+lev <- levels(training_LDH$DR)  # c("NDR","DR")
+fp_cost <- 2
+fn_cost <- 1
+loss <- matrix(0, 2, 2, dimnames = list(pred = lev, true = lev))
+loss["DR", "NDR"] <- fp_cost
+loss["NDR", "DR"] <- fn_cost
+ 
+dtree_LDH <- rpart(DR ~ .,
+                    data = training_LDH,
+                    method = "class",
+                    parms = list(loss = loss),
+                    control = rpart.control(maxdepth = 2))
+ 
+input_dr_LDH <- input_df %>% mutate(DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level))
+ 
+pdf(file = "DecisionTree_StartLDH_rpartplot_weighted.pdf", width = 8, height = 6, useDingbats = FALSE)
+rpart.plot(dtree_LDH, yesno = 2, type = 2, extra = 104)
+dev.off()
+ 
+y_pred_val <- predict(dtree_LDH, input_dr_LDH, type = "class")
+y_pred_val <- factor(as.character(y_pred_val), levels = c("DR", "NDR"))
+y_true_val <- factor(as.character(input_dr_LDH$DR), levels = c("DR", "NDR"))
+cm_dt <- caret::confusionMatrix(y_pred_val, y_true_val)
+ 
+pdf(file = "DecisionTree_LDH_confusion_matrix_DR_weighted.pdf", width = 6, height = 6, useDingbats = FALSE)
+comparison_dr = list("DR", "NDR")
+draw_confusion_matrix_style(cm_dt, comparison_dr)
+oddsratio.wald(table(y_pred_val, y_true_val))
+dev.off()
+ 
+```
+```{r}
+pred_ldh_df <- data.frame(
+  rowname = rownames(input_dr_LDH),
+  pred_DR = as.character(y_pred_val),
+  stringsAsFactors = FALSE
+)
+pred_ldh_df$patient_id <- pred_ldh_df$rowname
+combiD_LDH_pred_DR_df <- left_join(input_dr_LDH, pred_ldh_df, by = "patient_id")
+write.csv(combiD_LDH_pred_DR_df, "combiD_LDH_pred_DR_02132026.csv", row.names = FALSE)
+ 
+# =============================================================================
+# ---- CV additions start here ------------------------------------------------
+# =============================================================================
+ # training_LDH has NO patient_id column (by design -- it only has the model's
+# predictors + outcome, exactly as you built it). Track IDs by position instead:
+patient_ids <- input_df$patient_id
+stopifnot(length(patient_ids) == nrow(training_LDH))   # confirms 1:1 row alignment
+ 
+# -----------------------------------------------------------------------------
+# 0) SANITY CHECK on loss-matrix orientation. rpart indexes parms$loss by
+#    POSITION as [true_class, pred_class], regardless of the dimnames text
+#    attached to the matrix. Your `loss` was built with
+#    dimnames = list(pred = lev, true = lev) -- i.e. labeled as if rows were
+#    "pred" -- but rpart does not read those labels; it just uses row/column
+#    position. This builds two toy trees with an extreme, unambiguous
+#    asymmetric cost so you can see empirically, from the printed tables,
+#    which real-world error your fp_cost/fn_cost are actually penalizing.
+# -----------------------------------------------------------------------------
+check_loss_orientation <- function(data, formula = DR ~ ., maxdepth = 2) {
+  lv <- levels(data$DR)  # expect c("NDR","DR")
+ 
+  lossA <- matrix(0, 2, 2, dimnames = list(true = lv, pred = lv))
+  lossA["DR", "NDR"] <- 100   # true DR, predicted NDR (false negative) -> very costly
+  lossA["NDR", "DR"] <- 1     # true NDR, predicted DR (false positive) -> cheap
+  fitA <- rpart(formula, data = data, method = "class",
+                parms = list(loss = lossA), control = rpart.control(maxdepth = maxdepth))
+  predA <- predict(fitA, data, type = "class")
+ 
+  lossB <- matrix(0, 2, 2, dimnames = list(true = lv, pred = lv))
+  lossB["DR", "NDR"] <- 1
+  lossB["NDR", "DR"] <- 100
+  fitB <- rpart(formula, data = data, method = "class",
+                parms = list(loss = lossB), control = rpart.control(maxdepth = maxdepth))
+  predB <- predict(fitB, data, type = "class")
+ 
+  cat("Orientation A (FN cost=100, FP cost=1) -- expect DR predicted liberally:\n")
+  print(table(predicted = predA, truth = data$DR))
+  cat("\nOrientation B (FN cost=1, FP cost=100) -- expect DR predicted conservatively:\n")
+  print(table(predicted = predB, truth = data$DR))
+  cat("\nCompare this pattern to dtree_LDH's own behavior (predict(dtree_LDH, training_LDH))\n",
+      "to confirm which error your fp_cost/fn_cost values are actually penalizing.\n", sep = "")
+  invisible(list(fitA = fitA, fitB = fitB))
+}
+check_loss_orientation(training_LDH)
+```
+
+```{r}
+# -----------------------------------------------------------------------------
+# 1) Reusable fit/predict helper. train_idx/test_idx are row indices into
+#    `training_LDH` (and, by construction, into `patient_ids`); no column named
+#    patient_id ever needs to exist inside the modeling data frame.
+# -----------------------------------------------------------------------------
+fit_predict_dt <- function(data, ids, train_idx, test_idx, loss, maxdepth = 2) {
+  train_data <- data[train_idx, , drop = FALSE]
+  test_data  <- data[test_idx,  , drop = FALSE]
+ 
+  fit <- rpart(DR ~ ., data = train_data, method = "class",
+               parms = list(loss = loss),
+               control = rpart.control(maxdepth = maxdepth))
+ 
+  pred_class <- predict(fit, test_data, type = "class")
+  pred_class <- factor(as.character(pred_class), levels = levels(train_data$DR))
+ 
+  pred_prob <- predict(fit, test_data, type = "prob")
+  pred_prob_DR <- if ("DR" %in% colnames(pred_prob)) pred_prob[, "DR"] else NA_real_
+ 
+  root_var <- NA_character_
+  root_thr <- NA_real_
+  if (!is.null(fit$splits) && nrow(fit$frame) > 1) {
+    root_var <- rownames(fit$splits)[1]
+    root_thr <- unname(fit$splits[1, "index"])
+  }
+ 
+  data.frame(
+    id       = ids[test_idx],
+    pred     = as.character(pred_class),
+    prob_DR  = pred_prob_DR,
+    truth    = as.character(test_data$DR),
+    root_var = root_var,
+    root_thr = root_thr,
+    stringsAsFactors = FALSE
+  )
+}
+ 
+```
+
+
+```{r}
+# -----------------------------------------------------------------------------
+# 2) Leave-one-out cross-validation (primary analysis -- recommended given
+#    the small cohort size)
+# -----------------------------------------------------------------------------
+run_loocv <- function(data, ids, loss, maxdepth = 2) {
+  n <- nrow(data)
+  out <- vector("list", n)
+  for (i in seq_len(n)) {
+    out[[i]] <- fit_predict_dt(data, ids, train_idx = setdiff(seq_len(n), i),
+                                test_idx = i, loss = loss, maxdepth = maxdepth)
+  }
+  dplyr::bind_rows(out)
+}
+loocv_preds <- run_loocv(training_LDH, patient_ids, loss, maxdepth = 2)
+ 
+# -----------------------------------------------------------------------------
+```
+
+```{r}
+# 3) Repeated stratified k-fold CV (robustness/sensitivity check)
+# -----------------------------------------------------------------------------
+run_repeated_kfold <- function(data, ids, loss, maxdepth = 2, k = 10, repeats = 50, seed = 1234) {
+  set.seed(seed)
+  fold_ids <- caret::createMultiFolds(data$DR, k = k, times = repeats)  # returns TRAIN indices
+ 
+  out <- vector("list", length(fold_ids))
+  for (i in seq_along(fold_ids)) {
+    train_idx <- fold_ids[[i]]
+    test_idx  <- setdiff(seq_len(nrow(data)), train_idx)
+    res <- fit_predict_dt(data, ids, train_idx, test_idx, loss, maxdepth)
+    res$rep_fold <- names(fold_ids)[i]
+    out[[i]] <- res
+  }
+  dplyr::bind_rows(out)
+}
+kfold_preds <- run_repeated_kfold(training_LDH, patient_ids, loss, maxdepth = 2, k = 10, repeats = 50)
+ 
+```
+
+```{r}
+# -----------------------------------------------------------------------------
+# 4) Performance summary helper
+# -----------------------------------------------------------------------------
+summarize_performance <- function(pred_df, lev = c("DR", "NDR")) {
+  pred  <- factor(pred_df$pred,  levels = lev)
+  truth <- factor(pred_df$truth, levels = lev)
+  cm <- caret::confusionMatrix(pred, truth, positive = "DR")
+ 
+  auc_val <- NA_real_
+  if (!all(is.na(pred_df$prob_DR))) {
+    roc_obj <- pROC::roc(response = truth, predictor = pred_df$prob_DR,
+                          levels = c("NDR", "DR"), direction = "<", quiet = TRUE)
+    auc_val <- as.numeric(pROC::auc(roc_obj))
+  }
+ 
+  list(
+    confusion_matrix = cm,
+    accuracy     = unname(cm$overall["Accuracy"]),
+    kappa        = unname(cm$overall["Kappa"]),
+    sensitivity  = unname(cm$byClass["Sensitivity"]),
+    specificity  = unname(cm$byClass["Specificity"]),
+    ppv          = unname(cm$byClass["Pos Pred Value"]),
+    npv          = unname(cm$byClass["Neg Pred Value"]),
+    balanced_acc = unname(cm$byClass["Balanced Accuracy"]),
+    auc          = auc_val
+  )
+}
+ 
+loocv_perf <- summarize_performance(loocv_preds, lev = lev)
+print(loocv_perf$confusion_matrix)
+cat(sprintf(
+  "\nLOOCV: Accuracy=%.3f  Sens=%.3f  Spec=%.3f  PPV=%.3f  NPV=%.3f  BalAcc=%.3f  AUC=%.3f\n",
+  loocv_perf$accuracy, loocv_perf$sensitivity, loocv_perf$specificity,
+  loocv_perf$ppv, loocv_perf$npv, loocv_perf$balanced_acc, loocv_perf$auc
+))
+ 
+n_correct <- sum(loocv_preds$pred == loocv_preds$truth)
+n_total   <- nrow(loocv_preds)
+acc_ci    <- binom.test(n_correct, n_total)$conf.int
+cat(sprintf("LOOCV accuracy 95%% CI: [%.3f, %.3f]\n", acc_ci[1], acc_ci[2]))
+ 
+```
+
+```{r}
+# -----------------------------------------------------------------------------
+# 5) Repeated k-fold: performance distribution across the 50 repeats
+# -----------------------------------------------------------------------------
+kfold_perf_by_rep <- kfold_preds %>%
+  mutate(rep = sub("^.*\\.", "", rep_fold)) %>%   # "Fold03.Rep12" -> "Rep12"
+  group_by(rep) %>%
+  group_modify(~ {
+    perf <- summarize_performance(.x, lev = lev)
+    tibble::tibble(
+      Accuracy = perf$accuracy, Sensitivity = perf$sensitivity,
+      Specificity = perf$specificity, PPV = perf$ppv, NPV = perf$npv,
+      BalancedAccuracy = perf$balanced_acc, AUC = perf$auc
+    )
+  })
+ 
+kfold_ci <- kfold_perf_by_rep %>%
+  ungroup() %>%
+  summarise(across(Accuracy:AUC, list(median = ~median(.x, na.rm = TRUE),
+                                       lo = ~quantile(.x, 0.025, na.rm = TRUE),
+                                       hi = ~quantile(.x, 0.975, na.rm = TRUE))))
+print(kfold_ci)
+ 
+# -----------------------------------------------------------------------------
+# 6) Optimism gap: resubstitution (training-set, cm_dt) vs. cross-validated
+#    performance -- the table/paragraph that directly answers Reviewer 2.
+#    Note: cm_dt was computed against input_dr_LDH (all patients, factor
+#    levels ordered DR/NDR); loocv/kfold use levels NDR/DR. Values are pulled
+#    by name so the level order difference doesn't matter.
+# -----------------------------------------------------------------------------
+optimism_table <- data.frame(
+  Metric = c("Accuracy", "Sensitivity", "Specificity", "Balanced Accuracy"),
+  Resubstitution = c(
+    unname(cm_dt$overall["Accuracy"]),
+    unname(cm_dt$byClass["Sensitivity"]),
+    unname(cm_dt$byClass["Specificity"]),
+    unname(cm_dt$byClass["Balanced Accuracy"])
+  ),
+  LOOCV = c(
+    loocv_perf$accuracy, loocv_perf$sensitivity,
+    loocv_perf$specificity, loocv_perf$balanced_acc
+  ),
+  KFold_median = c(
+    kfold_ci$Accuracy_median, kfold_ci$Sensitivity_median,
+    kfold_ci$Specificity_median, kfold_ci$BalancedAccuracy_median
+  )
+)
+print(optimism_table)
+write.csv(optimism_table, "dtree_LDH_resubstitution_vs_CV_performance.csv", row.names = FALSE)
+ 
+```
+
+```{r}
+# -----------------------------------------------------------------------------
+# 7) Root-split (variable + threshold) stability across LOOCV refits
+# -----------------------------------------------------------------------------
+root_split_stability <- loocv_preds %>% count(root_var, name = "n_folds")
+print(root_split_stability)
+ 
+heterogeneity_thresholds <- loocv_preds %>%
+  filter(root_var == "heterogeneity") %>%
+  pull(root_thr)
+cat(sprintf(
+  "\nheterogeneity root-split threshold across LOOCV folds: median=%.3f, range=[%.3f, %.3f], selected in %d/%d folds\n",
+  median(heterogeneity_thresholds, na.rm = TRUE),
+  min(heterogeneity_thresholds, na.rm = TRUE),
+  max(heterogeneity_thresholds, na.rm = TRUE),
+  length(heterogeneity_thresholds), nrow(training_LDH)
+))
+ 
+# -----------------------------------------------------------------------------
+# 8) Save CV confusion matrix plot (same style as your existing figure) and
+#    export out-of-fold predictions
+# -----------------------------------------------------------------------------
+pdf(file = "DecisionTree_LDH_confusion_matrix_DR_LOOCV.pdf", width = 6, height = 6, useDingbats = FALSE)
+draw_confusion_matrix_style(loocv_perf$confusion_matrix, list("DR", "NDR"))
+dev.off()
+ 
+write.csv(loocv_preds, "combiD_LDH_LOOCV_pred_DR.csv", row.names = FALSE)
+write.csv(kfold_perf_by_rep, "combiD_LDH_repeated10foldCV_performance_by_rep.csv", row.names = FALSE)
+
+```
+
+
+
+
+
+```{r}
+# 1) build a grid over the 2D space
+h_rng <- range(training_LDH$heterogeneity, na.rm = TRUE)
+
+grid_df <- expand.grid(
+  LDH_cat = levels(training_LDH$LDH_cat),
+  heterogeneity = seq(h_rng[1], h_rng[2], length.out = 350)  # control dot density
+) %>%
+  as_tibble() %>%
+  mutate(LDH_cat = factor(LDH_cat, levels = levels(training_LDH$LDH_cat)))
+
+# predict class on grid
+grid_df$pred_class <- predict(dtree_LDH, newdata = grid_df, type = "class")
+grid_df$pred_class <- factor(grid_df$pred_class, levels = c("NDR", "DR"))
+
+
+# Plot it 
+p <- ggplot(training_LDH, aes(x = LDH_cat, y = heterogeneity)) +
+
+  # background prediction regions (UNCHANGED)
+  #geom_tile(
+  #  data = grid_df,
+  #  aes(fill = pred_class),
+  #  alpha = 0.18,
+    #color = NA,
+  #) +
+  geom_raster(
+  data = grid_df,
+  aes(fill = pred_class),
+  alpha = 0.18
+  )+
+
+  # NDR — red hollow triangle — jittered
+  geom_jitter(
+    data = subset(training_LDH, DR == "NDR"),
+    aes(x = LDH_cat, y = heterogeneity),
+    shape = 2,
+    color = "red3",
+    size = 2,
+    stroke = 1,
+    width = 0.18,
+    height = 0,
+    alpha = 0.9
+  ) +
+
+  # DR — green cross — jittered
+  geom_jitter(
+    data = subset(training_LDH, DR == "DR"),
+    aes(x = LDH_cat, y = heterogeneity),
+    shape = 3,
+    color = "green3",
+    size = 2,
+    stroke = 1,
+    width = 0.18,
+    height = 0,
+    alpha = 0.95
+  ) +
+
+  scale_fill_manual(
+    values = c("NDR" = "red3", "DR" = "green3"),
+    name = "Tree\nprediction"
+  ) +
+
+  theme_classic() +
+  labs(x = "Start LDH", y = "Heterogeneity") +
+  theme(panel.grid.minor = element_blank())
+
+ggsave(
+  filename = "decision_tree_boundary_LDH_heterogeneity_weighted.pdf",
+  p, 
+  width = 9,
+  height = 6,
+  units = "in"
+)
+```
+
+Prediction with numSites
+
+```{r prediction using numSites}
+# Set rownames from patient id and (optionally) also keep it as a column
+input_df <- input_df %>%
+  mutate(
+    patient_id = X,
+    DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level)
+  )
+rownames(input_df) <- input_df$patient_id
+
+training_NS <- input_df %>%
+  dplyr::select(heterogeneity, NumSites, DR) %>% 
+  dplyr::mutate(
+    NumSites = factor(NumSites, levels = c("<3", ">=3")))
+
+
+#penalty_matrix <- matrix(c(0, 1, 
+ #                          2, 0), byrow = TRUE, nrow = 2)
+
+
+
+dtree_NS <- rpart(DR ~ ., 
+                  data = training_NS, 
+                  method = "class",
+                  parms = list(loss = loss), # This is the "weight penalty"
+                  control = rpart.control(maxdepth = 2)
+                  )
+
+#input_dr_NS <- input_df %>% mutate(DR= factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level))
+
+input_dr_NS <- input_df %>%
+  transmute(
+    patient_id = patient_id,                 # keep your key
+    heterogeneity = heterogeneity,
+    NumSites = factor(NumSites, levels=c("<3",">=3")),
+    DR = factor(if_else(Durable.Response == 1, "DR", "NDR"),
+                levels=c("NDR","DR"))
+  )
+
+pdf(
+  file = "DecisionTree_NumSites_rpartplot_weighted.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_NS, yesno = 2, type = 2, extra = 104)
+
+dev.off()
+
+y_pred_val <- predict(dtree_NS, input_dr_NS, type = "class")
+
+y_pred_val <- factor(as.character(y_pred_val), levels = c("DR", "NDR"))
+y_true_val <- factor(as.character(input_dr_NS$DR), levels = c("DR", "NDR"))
+
+cm_dt <- caret::confusionMatrix(y_pred_val, y_true_val)
+
+pdf(
+file = "DecisionTree_NS_confusion_matrix_DR_weighted.pdf",
+width = 6,
+height = 6,
+useDingbats = FALSE
+)
+
+comparison_dr = list("DR", "NDR")
+draw_confusion_matrix_style(cm_dt, comparison_dr)
+
+oddsratio.wald(table(y_pred_val, y_true_val))
+
+dev.off()
+
+# 2) Turn prediction factor into a dataframe keyed by rowname
+pred_ns_df <- data.frame(
+  rowname = rownames(input_dr_NS),
+  pred_DR = as.character(y_pred_val),
+  stringsAsFactors = FALSE
+)
+
+pred_ns_df$patient_id <- pred_ns_df$rowname
+
+# export
+combiD_NS_pred_DR_df <- left_join(input_dr_NS, pred_ns_df, by = "patient_id")
+
+write.csv(combiD_NS_pred_DR_df, "combiD_NS_pred_DR_02132026.csv", row.names = FALSE)
+```
+```{r}
+# 1) build a grid over the 2D space
+h_rng <- range(training_NS$heterogeneity, na.rm = TRUE)
+
+grid_df <- expand.grid(
+  NumSites = levels(training_NS$NumSites),
+  heterogeneity = seq(h_rng[1], h_rng[2], length.out = 350)  # control dot density
+) %>%
+  as_tibble() %>%
+  mutate(NumSites = factor(NumSites, levels = levels(training_NS$NumSites)))
+
+# predict class on grid
+grid_df$pred_class <- predict(dtree_NS, newdata = grid_df, type = "class")
+grid_df$pred_class <- factor(grid_df$pred_class, levels = c("NDR", "DR"))
+
+
+# Plot it 
+p <- ggplot(training_NS, aes(x = NumSites, y = heterogeneity)) +
+  geom_raster(
+  data = grid_df,
+  aes(fill = pred_class),
+  alpha = 0.18
+  )+
+
+  # NDR — red hollow triangle — jittered
+  geom_jitter(
+    data = subset(training_NS, DR == "NDR"),
+    aes(x = NumSites, y = heterogeneity),
+    shape = 2,
+    color = "red3",
+    size = 2,
+    stroke = 1,
+    width = 0.18,
+    height = 0,
+    alpha = 0.9
+  ) +
+
+  # DR — green cross — jittered
+  geom_jitter(
+    data = subset(training_NS, DR == "DR"),
+    aes(x = NumSites, y = heterogeneity),
+    shape = 3,
+    color = "green3",
+    size = 2,
+    stroke = 1,
+    width = 0.18,
+    height = 0,
+    alpha = 0.95
+  ) +
+
+  scale_fill_manual(
+    values = c("NDR" = "red3", "DR" = "green3"),
+    name = "Tree\nprediction"
+  ) +
+
+  theme_classic() +
+  labs(x = "NumSites", y = "Heterogeneity") +
+  theme(panel.grid.minor = element_blank())
+
+ggsave(
+  filename = "decision_tree_boundary_NumSites_heterogeneity_weighted.pdf",
+  p, 
+  width = 6,
+  height = 6,
+  units = "in"
+)
+```
+
+
+
+```{r antiPD1 cohort prediction with LDH built tree}
+PD1cohort <- read.csv("../input/anti_pd1_cohort.txt", header = TRUE, sep = "\t") %>% mutate(pfs_month=pfs_days/30) %>% mutate(Durable.Response=if_else(pfs_month>=24,1,0)) %>% dplyr::rename("heterogeneity" = het) %>% 
+  mutate(LDH_cat=if_else(LDH_cat == 0, "Normal","Abnormal")) %>% 
+  mutate(DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = c("DR", "NDR")))
+
+
+Validation <- PD1cohort %>% select(heterogeneity, LDH_cat, DR)
+
+BRAFcohort <- read.csv("../input/anti_pd1_cohort.txt", header = TRUE, sep = "\t") %>% mutate(pfs_month=pfs_days/30) %>% mutate(Durable.Response=if_else(pfs_month>=24,1,0)) %>% dplyr::rename("heterogeneity" = het) %>% 
+  mutate(LDH_cat=if_else(LDH_cat == 0, "Normal","Abnormal")) %>% 
+  mutate(DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = c("DR", "NDR"))) %>% 
+  filter(BRAF_status == "MUTANT") %>% 
+  filter(is.na(prior_BRAFi) | prior_BRAFi != 1) # make sure use the function from the right package
+
+BRAFvalidation <- BRAFcohort %>% select(heterogeneity, LDH_cat, DR)
+
+# now develop prediction model using StartLDH and heterogeneity
+#TESTING ON VALIDATION
+y_pred_antiPD1 <- predict(dtree_LDH, Validation, type = "class") 
+cm_dt_antiPD1 <- caret::confusionMatrix(y_pred_antiPD1, factor(Validation$DR)) # computing the confustion matrix
+
+y_pred_antiPD1_BRAF <- predict(dtree_LDH, BRAFvalidation, type = "class") 
+cm_dt_antiPD1_BRAF <- caret::confusionMatrix(y_pred_antiPD1_BRAF, factor(BRAFvalidation$DR)) # computing the confustion matrix
+
+
+draw_confusion_matrix_resp(cm_dt_antiPD1)
+oddsratio.wald(table(y_pred_antiPD1, Validation$DR))
+
+draw_confusion_matrix_resp(cm_dt_antiPD1_BRAF)
+oddsratio.wald(table(y_pred_antiPD1_BRAF, BRAFvalidation$DR))
+
+```
+
+```{r}
+# (Your printout suggests rownames are 2, 6, 7, 9, ... already.)
+stopifnot(!is.null(rownames(BRAFcohort)))
+
+# 2) Turn prediction factor into a dataframe keyed by rowname
+pred_braf_df <- data.frame(
+  rowname = names(y_pred_antiPD1_BRAF),
+  pred_DR = as.character(y_pred_antiPD1_BRAF),
+  stringsAsFactors = FALSE
+)
+
+# Make rowname numeric if your BRAFcohort rownames are numeric-like
+pred_braf_df$rowname <- as.character(pred_braf_df$rowname)
+
+# 3) Add rowname column to BRAFcohort for joining
+BRAF_with_pred <- BRAFcohort %>%
+  mutate(rowname = rownames(BRAFcohort)) %>%
+  left_join(pred_braf_df, by = "rowname") %>%
+  select(-rowname)
+
+# 4) Sanity check: confirm no missing predictions after merge
+if (any(is.na(BRAF_with_pred$pred_DR))) {
+  warning("Some rows did not get predictions. Check rowname alignment between BRAFcohort and y_pred_antiPD1_BRAF.")
+}
+
+# 5) Export
+write.csv(BRAF_with_pred, "AntiPD1_cohort_with_pred_DR_02132026.csv", row.names = FALSE)
+
+```
+
+
+
+prediction using Sum of lesion dimension and heterogeneity
+```{r}
+training_SLD_HET <- input_df %>%
+  select(heterogeneity, SumLesionDim, DR) %>%
+  mutate(
+    heterogeneity = as.numeric(heterogeneity),
+    SumLesionDim  = as.numeric(SumLesionDim)
+  )
+
+dtree_SLD_HET <- rpart(DR ~ ., 
+                  data = training_SLD_HET, 
+                  method = "class",
+                  parms = list(loss = loss), # This is the "weight penalty"
+                  control = rpart.control(maxdepth = 2)
+                  )
+
+pdf(
+  file = "DecisionTree_SLD_HET_rpartplot_weighted_021525.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_SLD_HET, yesno = 2, type = 2, extra = 104)
+
+dev.off()
+
+input_dr_SLD_HET <- input_df %>%
+  select(heterogeneity, SumLesionDim, DR) %>%
+  mutate(
+    heterogeneity = as.numeric(heterogeneity),
+    SumLesionDim  = as.numeric(SumLesionDim)
+  )
+
+y_pred_val <- predict(dtree_SLD_HET, input_dr_SLD_HET, type = "class")
+
+y_pred_val <- factor(as.character(y_pred_val), levels = c("DR", "NDR"))
+y_true_val <- factor(as.character(input_dr_SLD_HET$DR), levels = c("DR", "NDR"))
+
+cm_dt <- caret::confusionMatrix(y_pred_val, y_true_val)
+
+pdf(
+file = "DecisionTree_SLD_HET_confusion_matrix_DR_weighted.pdf",
+width = 6,
+height = 6,
+useDingbats = FALSE
+)
+
+comparison_dr = list("DR", "NDR")
+draw_confusion_matrix_style(cm_dt, comparison_dr)
+
+oddsratio.wald(table(y_pred_val, y_true_val))
+
+dev.off()
+
+
+
+# 2) Turn prediction factor into a dataframe keyed by rowname
+pred_SLD_HET_df <- data.frame(
+  patient_id = rownames(input_dr_SLD_HET),
+  pred_DR = as.character(y_pred_val),
+  stringsAsFactors = FALSE
+)
+
+input_dr_SLD_HET$patient_id <- rownames(input_dr_SLD_HET)
+
+# export
+combiD_SLD_HET_pred_DR_df <- left_join(input_dr_SLD_HET, pred_SLD_HET_df, by = "patient_id")
+
+write.csv(combiD_SLD_HET_pred_DR_df, "combiD_SLD_HET_pred_DR_02152026.csv", row.names = FALSE)
+```
+```{r}
+# --- Ensure numeric + check ---
+# -----------------------------
+# 1) Clean / coerce / filter
+# -----------------------------
+training_df <- training_SLD_HET %>%
+  mutate(
+    heterogeneity = as.numeric(heterogeneity),
+    SumLesionDim  = as.numeric(SumLesionDim),
+    DR = factor(DR, levels = c("NDR", "DR"))
+  )
+
+cat("Non-finite heterogeneity:", sum(!is.finite(training_df$heterogeneity)), "\n")
+cat("Non-finite SumLesionDim :", sum(!is.finite(training_df$SumLesionDim)),  "\n")
+
+plot_df <- training_df %>%
+  filter(is.finite(heterogeneity), is.finite(SumLesionDim)) %>%
+  mutate(DR = factor(DR, levels = c("NDR", "DR")))
+
+# -----------------------------
+# 2) Grid (force x-axis 0..1)
+# -----------------------------
+xlim_fixed <- c(0, 1)
+
+gx <- seq(xlim_fixed[1], xlim_fixed[2], length.out = 300)
+gy <- seq(min(plot_df$SumLesionDim), max(plot_df$SumLesionDim), length.out = 300)
+
+grid <- expand.grid(
+  heterogeneity = gx,
+  SumLesionDim  = gy
+)
+
+# -----------------------------
+# 3) Predict P(DR) on the grid
+# -----------------------------
+p_dr <- predict(dtree_SLD_HET, newdata = grid, type = "prob")[, "DR"]
+zmat <- matrix(p_dr, nrow = length(gx), ncol = length(gy))
+
+# -----------------------------
+# 4) Threshold and decision regions
+# -----------------------------
+# Default threshold:
+thr <- 0.5
+
+# If you used a loss matrix and want the loss-adjusted threshold, uncomment and set:
+# loss <- matrix(c(0, 1,
+#                  2, 0), byrow = TRUE, nrow = 2)
+# thr <- loss[2,1] / (loss[1,2] + loss[2,1])  # e.g., 2/(1+2)=0.6667
+
+region <- ifelse(zmat >= thr, 1, 0)  # 1=DR region, 0=NDR region
+
+# -----------------------------
+# 5) Plot: class-colored background tiles + gridlines
+# -----------------------------
+
+pdf("DR_decision_region_SLD_HET_weighted.pdf", width = 6.5, height = 5)  # inches
+
+
+# Base canvas
+plot(
+  NA,
+  xlim = xlim_fixed,
+  ylim = range(gy),
+  xlab = "heterogeneity",
+  ylab = "SumLesionDim",
+  main = "Decision regions for DR vs NDR",
+  type = "n"
+)
+
+# Background class regions (DR green, NDR pink)
+image(
+  gx, gy, region,
+  col = c("#f4acb7", "#b7e4c7"),  # NDR, DR
+  add = TRUE
+)
+
+# Grid overlay (like your example)
+grid(
+  nx = 20, ny = 20,
+  col = "white",
+  lwd = 0.8
+)
+
+
+# Decision boundary contour at threshold
+contour(
+  gx, gy, zmat,
+  levels = thr,
+  add = TRUE,
+  drawlabels = FALSE,
+  lwd = 2,
+  col = "black"
+)
+
+# Training points
+points(
+  plot_df$heterogeneity,
+  plot_df$SumLesionDim,
+  pch = ifelse(plot_df$DR == "DR", 4, 17),     # DR = cross, NDR = triangle
+  col = ifelse(plot_df$DR == "DR", "darkgreen", "red3"),
+  lwd = ifelse(plot_df$DR == "DR", 2, 1.5)     # thicker cross for visibility
+)
+
+par(mar = c(4.5, 4.5, 2, 1))  # margins (bottom, left, top, right)
+
+# Legend
+legend(
+  "topright",
+  legend = c(
+    sprintf("DR region (p>=%.3f)", thr),
+    sprintf("NDR region (p<%.3f)", thr),
+    sprintf("Boundary p=%.3f", thr),
+    "True DR",
+    "True NDR"
+  ),
+  pch = c(15, 15, NA, 4, 17),
+  col = c("#b7e4c7", "lightpink", "black", "darkgreen", "red3"),
+  lwd = c(NA, NA, 2, 2, 1.5),
+  bty = "n"
+)
+
+
+dev.off()
+
+```
+now perform SLD alone
+```{r}
+training_SLD_only <- input_df %>%
+  select(SumLesionDim, DR) %>%
+  mutate(
+    #heterogeneity = as.numeric(heterogeneity),
+    SumLesionDim  = as.numeric(SumLesionDim)
+  )
+
+dtree_SLD_only <- rpart(DR ~ ., 
+                  data = training_SLD_only, 
+                  method = "class",
+                  parms = list(loss = loss), # This is the "weight penalty"
+                  control = rpart.control(maxdepth = 2)
+                  )
+
+pdf(
+  file = "DecisionTree_SLD_only_rpartplot_weighted_021525.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_SLD_only, yesno = 2, type = 2, extra = 104)
+
+dev.off()
+
+input_dr_SLD_only <- input_df %>%
+  select(SumLesionDim, DR) %>%
+  mutate(
+    #heterogeneity = as.numeric(heterogeneity),
+    SumLesionDim  = as.numeric(SumLesionDim)
+  )
+
+y_pred_val <- predict(dtree_SLD_only, input_dr_SLD_only, type = "class")
+
+y_pred_val <- factor(as.character(y_pred_val), levels = c("DR", "NDR"))
+y_true_val <- factor(as.character(input_dr_SLD_only$DR), levels = c("DR", "NDR"))
+
+cm_dt <- caret::confusionMatrix(y_pred_val, y_true_val)
+
+pdf(
+file = "DecisionTree_SLD_only_confusion_matrix_DR_weighted.pdf",
+width = 6,
+height = 6,
+useDingbats = FALSE
+)
+
+comparison_dr = list("DR", "NDR")
+draw_confusion_matrix_style(cm_dt, comparison_dr)
+
+oddsratio.wald(table(y_pred_val, y_true_val))
+
+dev.off()
+
+
+
+# 2) Turn prediction factor into a dataframe keyed by rowname
+pred_SLD_only_df <- data.frame(
+  patient_id = rownames(input_dr_SLD_only),
+  pred_DR = as.character(y_pred_val),
+  stringsAsFactors = FALSE
+)
+
+input_dr_SLD_only$patient_id <- rownames(input_dr_SLD_only)
+
+# export
+combiD_SLD_only_pred_DR_df <- left_join(input_dr_SLD_only, pred_SLD_only_df, by = "patient_id")
+
+write.csv(combiD_SLD_only_pred_DR_df, "combiD_SLD_only_pred_DR_02152026.csv", row.names = FALSE)
+```
+predict with heterogeneity alone
+```{r}
+training_HET_only <- input_df %>%
+  dplyr::select(heterogeneity, DR) %>%
+  mutate(
+    #heterogeneity = as.numeric(heterogeneity),
+    heterogeneity  = as.numeric(heterogeneity)
+  )
+
+dtree_HET_only <- rpart(DR ~ ., 
+                  data = training_HET_only, 
+                  method = "class",
+                  parms = list(loss = loss), # This is the "weight penalty"
+                  control = rpart.control(maxdepth = 2)
+                  )
+
+pdf(
+  file = "DecisionTree_HET_only_rpartplot_weighted_021525.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_HET_only, yesno = 2, type = 2, extra = 104)
+
+dev.off()
+
+input_dr_HET_only <- input_df %>%
+  dplyr::select(heterogeneity, DR) %>%
+  mutate(
+    #heterogeneity = as.numeric(heterogeneity),
+    SumLesionDim  = as.numeric(heterogeneity)
+  )
+
+y_pred_val <- predict(dtree_HET_only, input_dr_HET_only, type = "class")
+
+y_pred_val <- factor(as.character(y_pred_val), levels = c("DR", "NDR"))
+y_true_val <- factor(as.character(input_dr_HET_only$DR), levels = c("DR", "NDR"))
+
+cm_dt <- caret::confusionMatrix(y_pred_val, y_true_val)
+
+pdf(
+file = "DecisionTree_HET_only_confusion_matrix_DR_weighted.pdf",
+width = 6,
+height = 6,
+useDingbats = FALSE
+)
+
+comparison_dr = list("DR", "NDR")
+draw_confusion_matrix_style(cm_dt, comparison_dr)
+
+oddsratio.wald(table(y_pred_val, y_true_val))
+
+dev.off()
+
+
+
+# 2) Turn prediction factor into a dataframe keyed by rowname
+pred_HET_only_df <- data.frame(
+  patient_id = rownames(input_dr_HET_only),
+  pred_DR = as.character(y_pred_val),
+  stringsAsFactors = FALSE
+)
+
+input_dr_HET_only$patient_id <- rownames(input_dr_HET_only)
+
+# export
+combiD_HET_only_pred_DR_df <- left_join(input_dr_HET_only, pred_HET_only_df, by = "patient_id")
+
+write.csv(combiD_HET_only_pred_DR_df, "combiD_HET_only_pred_DR_02152026.csv", row.names = FALSE)
+
+str(training_HET_only$DR)
+levels(training_HET_only$DR)
+table(training_HET_only$DR)
+```
+```{r}
+
+print(str(training_HET_only$DR))
+print(levels(training_HET_only$DR))
+print(table(training_HET_only$DR))
+```
+```{r}
+frame_df <- dtree_HET_only$frame
+pred_class <- dtree_HET_only$ylevels[frame_df$yval]
+y2_df <- as.data.frame(frame_df$yval2)
+
+colnames(y2_df) <- c(
+  "pred_class_num",
+  "count_NDR",
+  "count_DR",
+  "prob_NDR",
+  "prob_DR",
+  "node_prob"
+)
+
+node_info <- data.frame(
+  node = seq_len(nrow(frame_df)),
+  var = frame_df$var,
+  n = frame_df$n,
+  yval = frame_df$yval,
+  pred_class = pred_class,
+  y2_df,
+  stringsAsFactors = FALSE
+)
+
+print(node_info)
+```
+```{r}
+frame_df$pred_class <- dtree_HET_only$ylevels[frame_df$yval]
+
+frame_df[, c("var", "n", "yval", "pred_class")]
+```
+
+
+
+
+
+
+
+
+
+
+
+redo the analysis with SLD and heterogeneity crossvalidation
+```{r}
+library(caret)
+
+# Validation cohort (or whatever input_df is)
+input_dr_SLD <- input_df %>%
+  mutate(
+    DR = factor(if_else(Durable.Response == 1, "DR", "NDR"),
+                levels = c("NDR", "DR"))
+  )
+
+# Training cohort (COMBI-d)
+training_raw <- read.csv(
+  "../input/COMBID_all_features_8_25_2022.txt",
+  header = TRUE,
+  sep = "\t",
+  stringsAsFactors = FALSE
+)
+
+training_base <- training_raw %>%
+  mutate(
+    LDH_cat = if_else(StartLDH.n. == 0, "Normal", "Abnormal"),
+    DR = factor(if_else(Durable.Response == 1, "DR", "NDR"),
+                levels = c("NDR", "DR"))
+  )
+
+# Two training tables:
+training_SLD_HET <- training_base %>%
+  select(heterogeneity, SumLesionDim, DR) %>%
+  na.omit()
+
+training_SLD_only <- training_base %>%
+  select(SumLesionDim, DR) %>%
+  na.omit()
+
+
+# (Optional sanity check)
+stopifnot(all(levels(training_SLD_HET$DR) == c("NDR","DR")))
+stopifnot(all(levels(training_SLD_only$DR) == c("NDR","DR")))
+
+# -----------------------------
+# 1) 5-fold CV using caret (same tree settings)
+# -----------------------------
+set.seed(7)
+
+ctrl5 <- trainControl(
+  method = "cv",
+  number = 5,
+  savePredictions = "final",
+  classProbs = FALSE,      # keep it simple; accuracy/kappa are fine for your MS
+  summaryFunction = defaultSummary
+)
+
+rpart_ctrl <- rpart.control(minbucket = 10)
+
+cv_SLD_HET <- train(
+  DR ~ .,
+  data = training_SLD_HET,
+  method = "rpart",
+  trControl = ctrl5,
+  tuneLength = 25,
+  control = rpart_ctrl
+)
+
+cv_SLD_only <- train(
+  DR ~ SumLesionDim,
+  data = training_SLD_only,
+  method = "rpart",
+  trControl = ctrl5,
+  tuneLength = 25,
+  control = rpart_ctrl
+)
+
+# CV performance summary (5-fold)
+print(cv_SLD_HET)
+print(cv_SLD_only)
+
+
+
+```
+
+```{r}
+ctrl <- rpart.control(
+  cp = 0,
+  minsplit = 20,
+  minbucket = 10,
+  maxdepth = 3   # optional but helpful for interpretability
+)
+
+tree_SLD <- rpart(
+  DR ~ SumLesionDim,
+  data = training_SLD_only,
+  method = "class",
+  control = ctrl
+)
+
+tree_SLD_HET <- rpart(
+  DR ~ SumLesionDim + heterogeneity,
+  data = training_SLD_HET,
+  method = "class",
+  control = ctrl
+)
+```
+
+
+```{r}
+pred_HET <- cv_SLD_HET$pred %>%
+  dplyr::filter(cp == cv_SLD_HET$bestTune$cp)
+
+pred_SLD <- cv_SLD_only$pred %>%
+  dplyr::filter(cp == cv_SLD_only$bestTune$cp)
+
+cm_cv_HET <- confusionMatrix(
+  data = factor(pred_HET$pred, levels = c("NDR","DR")),
+  reference = factor(pred_HET$obs, levels = c("NDR","DR"))
+)
+
+cm_cv_SLD <- confusionMatrix(
+  data = factor(pred_SLD$pred, levels = c("NDR","DR")),
+  reference = factor(pred_SLD$obs, levels = c("NDR","DR"))
+)
+
+cm_cv_HET
+cm_cv_SLD
+
+```
+
+```{r}
+# caret stores the final rpart model here:
+final_tree_HET <- cv_SLD_HET$finalModel
+final_tree_SLD <- cv_SLD_only$finalModel
+
+rpart.plot(final_tree_HET, yesno = 2, main = "Caret final tree: SLD + Heterogeneity")
+rpart.plot(final_tree_SLD, yesno = 2, main = "Caret final tree: SLD only")
+```
+
+```{r}
+# -----------------------------
+# 2) Fit FINAL trees on full training data using best cp from CV
+#    (These are the trees you should plot in the paper)
+# -----------------------------
+# 1) Make sure cp is numeric and not NA
+best_cp_HET <- as.numeric(cv_SLD_HET$bestTune$cp)
+best_cp_SLD <- as.numeric(cv_SLD_only$bestTune$cp)
+
+stopifnot(!is.na(best_cp_HET), length(best_cp_HET) == 1)
+stopifnot(!is.na(best_cp_SLD), length(best_cp_SLD) == 1)
+
+# 2) Make sure outcome is a factor with the right levels
+training_SLD_HET$DR  <- factor(training_SLD_HET$DR,  levels = c("NDR","DR"))
+training_SLD_only$DR <- factor(training_SLD_only$DR, levels = c("NDR","DR"))
+
+#    (Use the SAME control settings you used in caret)
+dtree_SLD_HET <- rpart(
+  DR ~ .,
+  data = training_SLD_HET,
+  method = "class",
+  control = rpart.control(
+    minbucket = 10,
+    #minsplit  = 30,
+    cp        = best_cp_HET,
+    xval      = 0   # no internal CV here; you've already CV'd via caret
+  )
+)
+
+dtree_SLD_only <- rpart(
+  DR ~ SumLesionDim,
+  data = training_SLD_only,
+  method = "class",
+  control = rpart.control(
+    minbucket = 10,
+    #minsplit  = 30,
+    cp        = best_cp_SLD,
+    xval      = 0
+  )
+)
+
+# 4) Plot
+rpart.plot(dtree_SLD_HET,  yesno = 2, main = "Tree: SLD + Heterogeneity")
+rpart.plot(dtree_SLD_only, yesno = 2, main = "Tree: SLD only")
+
+```
+
+
+```{r generated survival difference, fig.height= 6, fig.width= 8}
+combiD_sur <- input_dr_SLD_HET %>% select(heterogeneity, SumLesionDim, PFS, Progressed, DR) 
+combiD_sur$predictedDR <- y_pred_val
+combiD_sur
+
+surv_fit <- survfit(Surv(PFS, Progressed) ~ predictedDR, data = combiD_sur)
+
+# Create a log-rank test for comparing survival curves
+log_rank_test <- survdiff(Surv(PFS, Progressed) ~ predictedDR, data = combiD_sur)
+
+#pdf("Figure2D_PFS_DecisionTree_KM.pdf", width = 8, height = 6, useDingbats = FALSE)
+
+# Plot the survival curves with log-rank p-value
+p <- ggsurvplot(
+  surv_fit,
+  pval = TRUE,
+  pval.coord = c(60, 0.2),
+  palette = c("forestgreen", "orange"),  # Customize colors
+  legend.title = "Group",
+  legend.labs = c("PredictedDR", "PredictedNDR"),  # Customize legend labels
+  title = "PFS-Decision Tree Model (Heterogeneity + SumLesionDim)",
+  xlab = "Time (Months)",
+  ylab = "Survival Probability", 
+  risk.table = TRUE,
+  risk.table.title = "Strata",
+  tables.theme = theme_cleantable(),
+  tables.col = "strata",
+  risk.table.height = 0.25,  
+  tables.y.text.col = TRUE
+)
+
+# Convert to a single arranged grob (ONE page)
+g <- arrange_ggsurvplots(list(p), print = FALSE)
+
+# Save as a single-page PDF
+ggsave(
+  filename = "Figure2D_PFS_DecisionTree_KM_weighted.pdf",
+  plot = g,
+  width = 14,
+  height = 6,
+  #device = cairo_pdf
+)
+
+# Print the log-rank test p-value
+pval <- 1 - pchisq(log_rank_test$chisq, df = length(log_rank_test$n) - 1)
+cat("Log-Rank p-value:", signif(pval, 3), "\n")
+
+
+```
+check the PD1 cohort
+
+```{r run survival plot based on predicted DR vs NDR}
+library(survival)
+library(survminer)
+
+PD1cohort_sur <- PD1cohort %>% select(heterogeneity, LDH_cat, pfs_month, progressed, DR)
+PD1cohort_sur$predictedDR <- y_pred_antiPD1
+PD1cohort_sur
+
+surv_fit <- survfit(Surv(pfs_month, progressed) ~ predictedDR, data = PD1cohort_sur)
+
+# Create a log-rank test for comparing survival curves
+log_rank_test <- survdiff(Surv(pfs_month, progressed) ~ predictedDR, data = PD1cohort_sur)
+
+# Plot the survival curves with log-rank p-value
+ggsurvplot(
+  surv_fit,
+  pval = TRUE,
+  pval.coord = c(60, 0.2),
+  palette = c("orange", "forestgreen"),  # Customize colors
+  legend.title = "Group",
+  legend.labs = c("PredictedNDR", "PredictedDR"),  # Customize legend labels
+  title = "PFS-Decision Tree Model (Heterogeneity + StartLDH) \n tested on Anti-PD-1 cohort",
+  xlab = "Time (Months)",
+  ylab = "Survival Probability", 
+  risk.table = TRUE,
+  risk.table.title = "Strata",
+  tables.theme = theme_cleantable(),
+  tables.col = "strata",
+  tables.y.text.col = TRUE
+)
+
+# Print the log-rank test p-value
+cat("Log-Rank Test p-value:", log_rank_test$chisq, "\n")
+
+
+```
+
+
+
+```{r}
+BRAFcohort_sur <- BRAFcohort %>% select(heterogeneity, LDH_cat, pfs_month, progressed, DR)
+BRAFcohort_sur$predictedDR <- y_pred_antiPD1_BRAF
+BRAFcohort_sur
+
+surv_fit <- survfit(Surv(pfs_month, progressed) ~ predictedDR, data = BRAFcohort_sur)
+
+# Create a log-rank test for comparing survival curves
+log_rank_test <- survdiff(Surv(pfs_month, progressed) ~ predictedDR, data = BRAFcohort_sur)
+
+# Plot the survival curves with log-rank p-value
+ggsurvplot(
+  surv_fit,
+  pval = TRUE,
+  pval.coord = c(60, 0.2),
+  palette = c("orange", "forestgreen"),  # Customize colors
+  legend.title = "Group",
+  legend.labs = c("PredictedNDR", "PredictedDR"),  # Customize legend labels
+  title = "PFS-Decision Tree Model (Heterogeneity + StartLDH) \n tested on BRAF mutant patient in Anti-PD-1 cohort",
+  xlab = "Time (Months)",
+  ylab = "Survival Probability", 
+  risk.table = TRUE,
+  risk.table.title = "Strata",
+  tables.theme = theme_cleantable(),
+  tables.col = "strata",
+  tables.y.text.col = TRUE
+)
+
+# Print the log-rank test p-value
+cat("Log-Rank Test p-value:", log_rank_test$chisq, "\n")
+
+```
+Redo the analysis for antiPD1 cohort select patients with pfs >= 24 months no progression as DR
+patients with pfs < 24 months and progressed are considered as NDR since we don't know whether those patients have pfs less than 24 months without progresssion will become DR
+
+
+
+
+
+```{r}
+input_df <- read.csv("../input/COMBID_all_features_8_25_2022.txt", header = TRUE, sep = "\t") %>% mutate(LDH_cat=if_else(StartLDH.n. == 0, "Normal","Abnormal"))
+
+
+input_dr <- input_df %>% mutate(DR= factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = c("NDR", "DR")))
+
+training <- read.csv("../input/COMBID_all_features_8_25_2022.txt", header = TRUE, sep = "\t") %>% mutate(LDH_cat=if_else(StartLDH.n. == 0, "Normal","Abnormal")) %>% mutate(DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = c("NDR", "DR"))) %>% select(heterogeneity, LDH_cat, DR) 
+
+dtree <- rpart(DR ~ ., data = training, method = "class", minbucket = 15)
+rpart.plot(dtree)
+
+
+y_pred_combi <- predict(dtree, input_dr, type = "class") 
+cm_dt_combi <- caret::confusionMatrix(y_pred_combi, factor(input_dr$DR, levels = c("DR", "NDR"))) # computing the confustion matrix
+
+draw_confusion_matrix_resp(cm_dt_combi)
+oddsratio.wald(table(y_pred_combi, input_dr$DR))
+
+
+
+```
+
+
+
+```{r}
+PD1cohort_filtered <- read.csv("../input/anti_pd1_cohort.txt", header = TRUE, sep = "\t") %>% 
+  mutate(pfs_month = pfs_days/30) %>% filter(pfs_month >= 24 & progressed == 0 | pfs_month < 24 & progressed == 1)  %>% 
+  mutate(Durable.Response = if_else(pfs_month >= 24, 1, 0)) %>% 
+  dplyr::rename("heterogeneity" = het) %>% 
+  mutate(LDH_cat=if_else(LDH_cat == 0, "Normal","Abnormal")) %>% 
+  mutate(DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = c("DR", "NDR")))
+
+BRAFcohort_filtered <- PD1cohort_filtered %>% filter(BRAF_status == "MUTANT")
+
+table(PD1cohort_filtered$DR) # 16 vs 76
+tabl
+e(BRAFcohort_filtered$DR) # 7 vs 31
+filtered_validation <- PD1cohort_filtered %>% select(heterogeneity, LDH_cat, DR)
+fBRAF_validation <- BRAFcohort_filtered %>% select(heterogeneity, LDH_cat, DR)
+
+# now draw the graph
+#TESTING ON VALIDATION
+y_pred_antiPD1_f <- predict(dtree, filtered_validation, type = "class") 
+cm_dt_antiPD1_f <- caret::confusionMatrix(y_pred_antiPD1_f, factor(filtered_validation$DR)) # computing the confustion matrix
+
+
+y_pred_antiPD1_BRAF_f <- predict(dtree, fBRAF_validation, type = "class") 
+cm_dt_antiPD1_BRAF_f <- caret::confusionMatrix(y_pred_antiPD1_BRAF_f, factor(fBRAF_validation$DR)) # computing the confustion matrix
+
+pdf(
+  file = "DecisionTree_heterogeneity_LDH_confusion_matrix_PD1_cohort.pdf",
+  width = 6,
+  height = 6,
+  useDingbats = FALSE
+)
+
+comparison_dr = list("DR", "NDR")
+draw_confusion_matrix_style(cm_dt_antiPD1_f, comparison_dr)
+
+#draw_confusion_matrix_resp(cm_dt_antiPD1_f)
+oddsratio.wald(table(y_pred_antiPD1_f, filtered_validation$DR))
+
+dev.off()
+
+
+draw_confusion_matrix_resp(cm_dt_antiPD1_BRAF_f)
+oddsratio.wald(table(y_pred_antiPD1_BRAF_f, fBRAF_validation$DR))
+
+```
+
+```{r add the survival data, first on the DR vs NDR}
+PD1cohort_sur <- PD1cohort_filtered %>% select(heterogeneity, LDH_cat, pfs_month, progressed, DR)
+PD1cohort_sur$predictedDR <- y_pred_antiPD1_f
+PD1cohort_sur
+
+surv_fit <- survfit(Surv(pfs_month, progressed) ~ predictedDR, data = PD1cohort_sur)
+
+# Create a log-rank test for comparing survival curves
+log_rank_test <- survdiff(Surv(pfs_month, progressed) ~ predictedDR, data = PD1cohort_sur)
+
+# Plot the survival curves with log-rank p-value
+surplot <- ggsurvplot(
+  surv_fit,
+  pval = TRUE,
+  pval.coord = c(60, 0.2),
+  palette = c("orange", "forestgreen"),  # Customize colors
+  legend.title = "Group",
+  legend.labs = c("Predicted NDR", "Predicted DR"),  # Customize legend labels
+  title = "PFS-Decision Tree Model (Hetero + StartLDH)  Anti-PD-1 cohort",
+  title.size = 12,
+  xlab = "Time (Months)",
+  ylab = "Survival Probability", 
+  risk.table = TRUE,
+  risk.table.title = "Strata",
+  tables.theme = theme_cleantable(),
+  tables.col = "strata",
+  risk.table.height = 0.25,  
+  tables.y.text.col = TRUE, 
+  #theme = theme(text = element_text(size = 14))
+  )
+
+# Convert to a single arranged grob (ONE page)
+g <- arrange_ggsurvplots(list(surplot), print = FALSE)
+
+# Save as a single-page PDF
+ggsave(
+  filename = "Figure2F_PFS_DecisionTree_KM_PD1_cohort.pdf",
+  plot = g,
+  width = 14,
+  height = 6,
+  #device = cairo_pdf
+)
+
+
+# Print the log-rank test p-value
+cat("Log-Rank Test p-value:", log_rank_test$chisq, "\n")
+```
+```{r}
+oddsratio.wald(table(y_pred_antiPD1_BRAF_f, fBRAF_validation$DR))
+```
+
+
+
+now perform decision tree on RP
+
+```{r}
+input_df <- input_df %>%
+  mutate(
+    patient_id = X,
+    DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level)
+  )
+rownames(input_df) <- input_df$patient_id
+
+training_NS <- input_df %>%
+  select(heterogeneity, NumSites, DR) %>% 
+  mutate(
+    NumSites = factor(NumSites, levels = c("<3", ">=3")))
+
+```
+
+
+```{r}
+
+lvl_rp <- c("NRP", "RP")  # keep consistent everywhere
+
+
+input_rp <- input_df %>% mutate(
+  patient_id = X,
+  RP= factor(if_else(Rapid.Progression.BRAFi.MEKi. == 1, "RP", "NRP"), levels = lvl_rp))
+
+rownames(input_rp) = input_rp$patient_id
+
+RP_loss <- matrix(
+  c(0, 1,
+    2, 0),
+  nrow = 2, byrow = TRUE,
+  dimnames = list(true = lvl_rp, pred = lvl_rp)
+)
+
+RP_training_SLD_HET <- input_rp %>%
+  select(heterogeneity, SumLesionDim, RP)
+
+dtree_SLD_HET_RP <- rpart(
+  RP ~ .,
+  data = RP_training_SLD_HET,
+  method = "class",
+  parms = list(loss = RP_loss),               
+  #control = rpart.control(maxdepth = 3)
+)
+
+# sanity checks (do this once)
+dtree_SLD_HET_RP$ylevels
+dtree_SLD_HET_RP$parms$loss
+
+
+# --- Ensure numeric + check ---
+RP_training_SLD_HET <- RP_training_SLD_HET %>%
+  dplyr::mutate(
+    heterogeneity = as.numeric(heterogeneity),
+    SumLesionDim  = as.numeric(SumLesionDim)
+  )
+
+# count non-finite entries
+cat("Non-finite heterogeneity:", sum(!is.finite(RP_training_SLD_HET$heterogeneity)), "\n")
+cat("Non-finite SumLesionDim :", sum(!is.finite(RP_training_SLD_HET$SumLesionDim)),  "\n")
+
+# keep only rows with finite predictors (important for plotting on a grid)
+plot_df <- RP_training_SLD_HET %>%
+  dplyr::filter(is.finite(heterogeneity), is.finite(SumLesionDim))
+
+# --- Now build grid safely ---
+gx <- seq(min(plot_df$heterogeneity), max(plot_df$heterogeneity), length.out = 300)
+gy <- seq(min(plot_df$SumLesionDim),  max(plot_df$SumLesionDim),  length.out = 300)
+grid <- expand.grid(heterogeneity = gx, SumLesionDim = gy)
+
+# --- Predict P(RP) on the grid ---
+p_rp <- predict(dtree_SLD_HET_RP, newdata = grid, type = "prob")[, "RP"]
+zmat <- matrix(p_rp, nrow = length(gx), ncol = length(gy))
+
+# --- Plot ---
+filled.contour(
+  x = gx, y = gy, z = zmat,
+  xlab = "heterogeneity", ylab = "SumLesionDim",
+  main = "Predicted P(RP)"
+)
+
+# NOTE: filled.contour starts a new plot; to add contours/legend reliably,
+# it’s better to use the plot.axes argument:
+filled.contour(
+  x = gx, y = gy, z = zmat,
+  xlab = "heterogeneity", ylab = "SumLesionDim",
+  main = "Predicted P(RP)",
+  plot.axes = {
+    axis(1); axis(2)
+    contour(gx, gy, zmat, levels = 0.5, add = TRUE, drawlabels = FALSE, lwd = 2)
+    contour(gx, gy, zmat, levels = 1/(1+2), add = TRUE, drawlabels = FALSE, lwd = 2, lty = 2)
+    points(plot_df$heterogeneity, plot_df$SumLesionDim,
+           pch = ifelse(plot_df$RP == "RP", 2, 3),
+           col = ifelse(plot_df$RP == "RP", "red", "darkgreen"))
+    legend("topright",
+           legend = c("p(RP)=0.5", "loss-adjusted: p(RP)=0.333", "True RP", "True NRP"),
+           lwd = c(2,2,NA,NA), lty = c(1,2,NA,NA),
+           pch = c(NA,NA,2,3), col = c("black","black","red","darkgreen"),
+           bty = "n")
+  }
+)
+
+pdf(
+  file = "DecisionTree_SLD_plot_RP_weighted.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+
+decisionplot(dtree_SLD_HET_RP, RP_training_SLD_HET, class = "RP", main = "Decision tree")
+
+dev.off()
+
+
+
+pdf(
+  file = "DecisionTree_SLD_rpartplot_RP_weighted.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_SLD_HET_RP, 
+           box.palette = "BuOr", 
+           yesno = 2,
+           type = 2, 
+           extra = 104)
+
+dev.off()
+
+# now perform prediction
+input_rp <- input_df %>%
+  mutate(
+    LDH_cat = factor(if_else(StartLDH.n. == 0, "Normal", "Abnormal"),
+                     levels = c("Normal", "Abnormal")),
+    RP = factor(if_else(Rapid.Progression.BRAFi.MEKi. == 1, "RP", "NRP"),
+                levels = lvl_rp))
+
+# # how to label rapid progressors and nonrapid 
+y_pred_val <- factor(predict(dtree_SLD_HET_RP, input_rp, type="class"), levels = lvl_rp)
+y_true     <- factor(input_rp$RP, levels = lvl_rp)
+
+
+cm_dt <- caret::confusionMatrix(
+  data = y_pred_val,
+  reference = y_true,
+  positive = "RP"
+)
+# 
+
+comparison_rp = list("RP", "NRP")
+# 
+
+pdf(
+  file = "DecisionTree_SLD_confusion_matrix_RP_weighted.pdf",
+  width = 6,
+  height = 6,
+  useDingbats = FALSE
+)
+
+draw_confusion_matrix_style(cm_dt, comparison_rp
+  )
+
+dev.off()
+
+
+oddsratio.wald(table(y_pred_val, y_true))
+
+
+input_rp$patient_id <- rownames(input_rp)
+
+# 2) Turn prediction factor into a dataframe keyed by rowname
+pred_SLD_HET_rp_df <- data.frame(
+  patient_id = rownames(input_rp),
+  pred_RP = as.character(y_pred_val),
+  stringsAsFactors = FALSE
+)
+
+pred_SLD_HET_rp_df
+
+# export
+combiD_SLD_HET_pred_RP_df <- left_join(input_rp, pred_SLD_HET_rp_df, by = "patient_id")
+
+write.csv(combiD_SLD_HET_pred_RP_df, "combiD_SLD_HET_pred_RP_02152026.csv", row.names = FALSE)
+```
+
+
+now perform and generate models based on LDH and heterogeneity
+```{r}
+plot_df <- RP_training_SLD_HET %>%
+  filter(is.finite(heterogeneity), is.finite(SumLesionDim)) %>%
+  mutate(RP = factor(RP, levels = lvl_rp))
+
+
+# -----------------------------
+# 2) Grid (force x-axis 0..1)
+# -----------------------------
+xlim_fixed <- c(0, 1)
+
+gx <- seq(xlim_fixed[1], xlim_fixed[2], length.out = 300)
+gy <- seq(min(plot_df$SumLesionDim), max(plot_df$SumLesionDim), length.out = 300)
+
+grid <- expand.grid(
+  heterogeneity = gx,
+  SumLesionDim  = gy
+)
+
+# -----------------------------
+# 3) Predict P(DR) on the grid
+# -----------------------------
+p_dr <- predict(dtree_SLD_HET_RP, newdata = grid, type = "prob")[, "RP"]
+zmat <- matrix(p_dr, nrow = length(gx), ncol = length(gy))
+
+# -----------------------------
+# 4) Threshold and decision regions
+# -----------------------------
+# Default threshold:
+# -----------------------------
+thr <- 0.5
+region <- ifelse(zmat >= thr, 1, 0)   # 1 = RP region, 0 = NRP region
+
+# -----------------------------
+# Color & symbol definitions
+# -----------------------------
+# Backgrounds
+col_nrp_bg <- "#FFF2A8"   # yellow / light brown (NRP)
+col_rp_bg  <- "#F4ACB7"   # light pink / red (RP)
+
+# Points
+col_rp_pt  <- "red3"      # True RP
+col_nrp_pt <- "orange"    # True NRP
+
+pch_rp  <- 24   # filled triangle
+pch_nrp <- 22   # filled square
+
+# -----------------------------
+# Plot
+# -----------------------------
+pdf("RP_decision_region_SLD_HET_weighted.pdf", width = 7, height = 5)
+par(mar = c(4.5, 4.5, 2, 1))  # margins FIRST
+
+# Base canvas
+plot(
+  NA,
+  xlim = c(0, 1),
+  ylim = range(gy),
+  xlab = "Heterogeneity (Proportion of subclonal mutations)",
+  ylab = "Sum of lesion dimensions (mm)",
+  main = "Decision Tree Boundary (RP vs NRP)",
+  type = "n"
+)
+
+# Background regions
+image(
+  gx, gy, region,
+  col = c(col_nrp_bg, col_rp_bg),  # 0 = NRP, 1 = RP
+  add = TRUE
+)
+
+# Grid overlay
+grid(nx = 20, ny = 20, col = "white", lwd = 0.8)
+
+# Decision boundary
+contour(
+  gx, gy, zmat,
+  levels = thr,
+  add = TRUE,
+  drawlabels = FALSE,
+  lwd = 2,
+  col = "black"
+)
+
+# Training points
+points(
+  plot_df$heterogeneity,
+  plot_df$SumLesionDim,
+  pch = ifelse(plot_df$RP == "RP", pch_rp, pch_nrp),
+  bg  = ifelse(plot_df$RP == "RP", col_rp_pt, col_nrp_pt),
+  col = "black",
+  cex = 1.2
+)
+
+# Legend (now EXACTLY consistent)
+legend(
+  "topright",
+  legend = c(
+    sprintf("RP region (p ≥ %.2f)", thr),
+    sprintf("NRP region (p < %.2f)", thr),
+    "Decision boundary",
+    "True RP",
+    "True NRP"
+  ),
+  pch = c(15, 15, NA, pch_rp, pch_nrp),
+  pt.bg = c(col_rp_bg, col_nrp_bg, NA, col_rp_pt, col_nrp_pt),
+  col = c("black", "black", "black", "black", "black"),
+  lwd = c(NA, NA, 2, NA, NA),
+  bty = "n"
+)
+
+dev.off()
+```
+
+
+
+
+
+
+
+
+```{r}
+
+pdf(
+  file = "DecisionTree_LDH_HET_rpartplot_RP_weighted.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+
+dev.off()
+
+
+
+
+ # how to label rapid progressors and nonrapid 
+y_pred_val <- factor(predict(dtree_LDH_HET_RP, input_rp_ldh, type="class"), levels = lvl_rp)
+y_true     <- factor(input_rp_ldh$RP, levels = lvl_rp)
+
+
+cm_dt <- caret::confusionMatrix(
+  data = y_pred_val,
+  reference = y_true,
+  positive = "RP"
+)
+# 
+
+comparison_rp = list("NRP", "RP")
+# 
+
+pdf(
+  file = "DecisionTree_LDH_HET_confusion_matrix_RP_weighted.pdf",
+  width = 6,
+  height = 6,
+  useDingbats = FALSE
+)
+
+draw_confusion_matrix_style(cm_dt, comparison_rp
+  )
+
+dev.off()
+
+
+oddsratio.wald(table(y_pred_val, y_true))
+```
+
+
+
+```{r}
+
+# Make sure X exists and is unique
+stopifnot("X" %in% colnames(input_df))
+stopifnot(!anyDuplicated(input_df$X))
+
+dr_level = c("NDR", "DR")
+
+# Set rownames from patient id and (optionally) also keep it as a column
+input_df <- input_df %>%
+  mutate(
+    patient_id = X,
+    LDH_cat = if_else(StartLDH.n. == 0, "Normal", "Abnormal"),
+    DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level)
+  )
+
+rownames(input_df) <- input_df$patient_id
+
+training_LDH <- input_df %>%
+  select(heterogeneity, LDH_cat, DR) %>% 
+  mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+#penalty_matrix <- matrix(c(0, 1, 
+ #                          2, 0), byrow = TRUE, nrow = 2)
+
+lev <- levels(training_NS$DR)  # c("NDR","DR")
+fp_cost <- 2
+fn_cost <- 1
+loss <- matrix(0, 2, 2, dimnames=list(pred=lev, true=lev))
+loss["DR","NDR"]  <- fp_cost
+loss["NDR","DR"]  <- fn_cost
+
+
+dtree_LDH <- rpart(DR ~ ., 
+                   data = training_LDH, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(maxdepth = 2))
+
+input_dr_LDH <- input_df %>% mutate(DR= factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level))
+
+
+
+pdf(
+  file = "DecisionTree_StartLDH_rpartplot_weighted.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_LDH, yesno = 2, type = 2, 
+           extra = 104)
+
+dev.off()
+
+y_pred_val <- predict(dtree_LDH, input_dr_LDH, type = "class")
+
+y_pred_val <- factor(as.character(y_pred_val), levels = c("DR", "NDR"))
+y_true_val <- factor(as.character(input_dr_LDH$DR), levels = c("DR", "NDR"))
+
+cm_dt <- caret::confusionMatrix(y_pred_val, y_true_val)
+
+pdf(
+file = "DecisionTree_LDH_confusion_matrix_DR_weighted.pdf",
+width = 6,
+height = 6,
+useDingbats = FALSE
+)
+
+comparison_dr = list("DR", "NDR")
+draw_confusion_matrix_style(cm_dt, comparison_dr)
+
+oddsratio.wald(table(y_pred_val, y_true_val))
+
+dev.off()
+
+# 2) Turn prediction factor into a dataframe keyed by rowname
+pred_ldh_df <- data.frame(
+  rowname = rownames(input_dr_LDH),
+  pred_DR = as.character(y_pred_val),
+  stringsAsFactors = FALSE
+)
+
+
+pred_ldh_df$patient_id <- pred_ldh_df$rowname
+
+# export
+combiD_LDH_pred_DR_df <- left_join(input_dr_LDH, pred_ldh_df, by = "patient_id")
+
+write.csv(combiD_LDH_pred_DR_df, "combiD_LDH_pred_DR_02132026.csv", row.names = FALSE)
+
+```
+
+
+
+```{r}
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(rpart)
+  library(rpart.plot)
+  library(caret)
+  library(epitools)
+  library(RColorBrewer)
+})
+lvl_rp <- c("RP", "NRP")   # IMPORTANT: class order used everywhere
+minbucket_val <- 5
+
+# Misclassification costs (rows = TRUE, cols = PREDICTED)
+# true RP -> predict NRP = FN cost = 1
+# true NRP -> predict RP = FP cost = 2
+loss_mat <- matrix(
+  c(0, 1,
+    2, 0),
+  nrow = 2, byrow = TRUE,
+  dimnames = list(lvl_rp, lvl_rp)
+)
+
+print("Loss matrix (true x predicted):")
+print(loss_mat)
+
+# ----------------------------
+# Load and prepare data
+# ----------------------------
+input_df <- read.csv("../input/COMBID_all_features_8_25_2022.txt", header = TRUE, sep = "\t")
+
+# Create dataset for training (drop NAs in predictors/label)
+training_ldh <- input_df %>%
+  mutate(
+    LDH_cat = factor(if_else(StartLDH.n. == 0, "Normal", "Abnormal"),
+                     levels = c("Normal", "Abnormal")),
+    RP = factor(if_else(Rapid.Progression.BRAFi.MEKi. == 1, "RP", "NRP"),
+                levels = lvl_rp)
+  ) %>%
+  select(heterogeneity, LDH_cat, RP) %>%
+  drop_na()
+
+# Dataset for prediction on the full cohort (keep rows; rpart can handle missing predictors)
+input_rp_ldh <- input_df %>%
+  mutate(
+    LDH_cat = factor(if_else(StartLDH.n. == 0, "Normal", "Abnormal"),
+                     levels = c("Normal", "Abnormal")),
+    RP = factor(if_else(Rapid.Progression.BRAFi.MEKi. == 1, "RP", "NRP"),
+                levels = lvl_rp)
+  )
+
+cat("\nTraining size:\n")
+print(dim(training_ldh))
+cat("\nClass balance in training:\n")
+print(table(training_ldh$RP))
+
+# ----------------------------
+# Fit cost-sensitive decision tree
+# ----------------------------
+rp_ldh_dtree <- rpart(
+  RP ~ heterogeneity + LDH_cat,
+  data = training_ldh,
+  method = "class",
+  parms = list(loss = loss_mat),                # <-- COST-SENSITIVE PART
+  control = rpart.control(minbucket = minbucket_val)
+)
+
+cat("\nModel parms (confirm loss is stored):\n")
+print(rp_ldh_dtree$parms)
+
+# ----------------------------
+# Plot tree (robust palette handling)
+# ----------------------------
+# NOTE: RColorBrewer does NOT have "BuOr". Use "PuOr" (blue<->orange diverging) instead.
+# Use 2 colors (one per class) extracted from PuOr.
+box_cols <- rev(brewer.pal(11, "PuOr"))[c(3, 9)]
+
+pdf(
+  file = sprintf("DecisionTree_LDH_rpartplot_RP_minbucket%d_costFP2x.pdf", minbucket_val),
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot::rpart.plot(
+  rp_ldh_dtree,
+  #yesno = 2,
+  #box.palette = box_cols,
+  #extra = 104,          # shows probs + n; remove if you prefer simpler
+  #under = TRUE
+)
+
+dev.off()
+
+# ----------------------------
+# Predict on cohort + evaluate
+# ----------------------------
+# Predict classes
+y_pred <- factor(
+  predict(rp_ldh_dtree, input_rp_ldh, type = "class"),
+  levels = lvl_rp
+)
+
+# True labels
+y_true <- factor(input_rp_ldh$RP, levels = lvl_rp)
+
+# Confusion matrix (RP is positive)
+cm <- caret::confusionMatrix(
+  data = y_pred,
+  reference = y_true,
+  positive = "RP"
+)
+
+cat("\nConfusion Matrix:\n")
+print(cm)
+
+# Odds ratio (pred vs true)
+tab <- table(y_pred, y_true)
+cat("\n2x2 table (pred x true):\n")
+print(tab)
+
+or <- epitools::oddsratio.wald(tab)
+cat("\nOdds ratio (Wald):\n")
+print(or)
+
+# ----------------------------
+# Expected-cost metric (uses your FP/FN weights)
+# ----------------------------
+# Define counts
+TP <- tab["RP",  "RP"]
+FP <- tab["RP",  "NRP"]   # predict RP when true NRP
+FN <- tab["NRP", "RP"]    # predict NRP when true RP
+TN <- tab["NRP", "NRP"]
+
+# Costs: FP=2, FN=1
+expected_cost_total <- 2 * FP + 1 * FN
+expected_cost_per_sample <- expected_cost_total / sum(tab)
+
+cat("\nCost-sensitive evaluation:\n")
+cat(sprintf("TP=%d, FP=%d, FN=%d, TN=%d\n", TP, FP, FN, TN))
+cat(sprintf("Total expected cost (FP*2 + FN*1) = %g\n", expected_cost_total))
+cat(sprintf("Expected cost per sample = %.4f\n", expected_cost_per_sample))
+
+# ----------------------------
+# Optional: also compare to a non-cost-sensitive tree
+# ----------------------------
+rp_ldh_dtree_nocost <- rpart(
+  RP ~ heterogeneity + LDH_cat,
+  data = training_ldh,
+  method = "class",
+  control = rpart.control(minbucket = minbucket_val)
+)
+
+y_pred_nocost <- factor(
+  predict(rp_ldh_dtree_nocost, input_rp_ldh, type = "class"),
+  levels = lvl_rp
+)
+tab_nocost <- table(y_pred_nocost, y_true)
+
+TP2 <- tab_nocost["RP",  "RP"]
+FP2 <- tab_nocost["RP",  "NRP"]
+FN2 <- tab_nocost["NRP", "RP"]
+TN2 <- tab_nocost["NRP", "NRP"]
+
+expected_cost_total2 <- 2 * FP2 + 1 * FN2
+expected_cost_per_sample2 <- expected_cost_total2 / sum(tab_nocost)
+
+cat("\nNo-cost tree comparison:\n")
+print(tab_nocost)
+cat(sprintf("Total expected cost (no-cost tree) = %g\n", expected_cost_total2))
+cat(sprintf("Expected cost per sample (no-cost tree) = %.4f\n", expected_cost_per_sample2))
+cat(sprintf("Delta cost per sample (no-cost - cost-sensitive) = %.4f\n",
+            expected_cost_per_sample2 - expected_cost_per_sample))
+
+# ----------------------------
+# Save predictions merged back to input_df (optional)
+# ----------------------------
+out_df <- input_rp_ldh %>%
+  mutate(pred_RP_costFP2x = y_pred)
+
+write.csv(out_df, sprintf("COMBID_predictions_RP_LDH_heterogeneity_costFP2x_minbucket%d.csv", minbucket_val),
+          row.names = FALSE)
+
+cat("\nSaved:\n")
+cat(sprintf("  - DecisionTree plot PDF: DecisionTree_LDH_rpartplot_RP_minbucket%d_costFP2x.pdf\n", minbucket_val))
+cat(sprintf("  - Predictions CSV: COMBID_predictions_RP_LDH_heterogeneity_costFP2x_minbucket%d.csv\n", minbucket_val))
+```
+
+```{r}
+rp_ldh_dtree
+```
+
+
+```{r}
+lvl_rp <- c("RP", "NRP")
+
+input_df <- read.csv("../input/COMBID_all_features_8_25_2022.txt", header = TRUE, sep = "\t") %>% mutate(LDH_cat=if_else(StartLDH.n. == 0, "Normal","Abnormal")) 
+input_rp_ldh <- input_df %>% mutate(RP= factor(if_else(Rapid.Progression.BRAFi.MEKi. == 1, "RP", "NRP"), levels = lvl_rp))
+
+training_ldh <- read.csv("../input/COMBID_all_features_8_25_2022.txt", sep="\t") %>%
+  mutate(
+    LDH_cat = factor(if_else(StartLDH.n. == 0, "Normal", "Abnormal"),
+                     levels = c("Normal","Abnormal")),
+    RP = factor(if_else(Rapid.Progression.BRAFi.MEKi. == 1, "RP", "NRP"),
+                levels = c("RP","NRP"))
+  ) %>%
+  select(heterogeneity, LDH_cat, RP) %>%
+  tidyr::drop_na()
+
+loss_mat <- matrix(
+  c(0, 1,
+    2, 0),
+  nrow = 2,
+  byrow = TRUE,
+  dimnames = list(
+    c("RP", "NRP"),   # TRUE
+    c("RP", "NRP")    # PREDICTED
+  )
+)
+
+loss_mat
+
+
+rp_ldh_dtree <- rpart(RP ~ ., data = training_ldh, 
+                      method = "class", 
+                      parms = list(loss = loss_mat),
+                      minbucket = 9)
+#rpart.plot(rp_ldh_dtree)
+
+#pdf(
+#  file = "DecisionTree_LDH_plot_RP_minibucket3.pdf",
+#  width = 8,
+#  height = 6,
+#  useDingbats = FALSE
+#)
+
+rpart.plot(rp_ldh_dtree, 
+           box.palette = c("BuOr"),
+           yesno = 2)
+
+
+#dev.off()
+
+y_pred_het_ldh_combi <- predict(rp_ldh_dtree, input_rp, type = "class") 
+cm_dt_combi_ldh <- caret::confusionMatrix(y_pred_het_ldh_combi, factor(input_rp_ldh$RP, levels = lvl_rp)) # computing the confustion matrix
+
+comparison_rp = list("RP", "NRP")
+# 
+
+#pdf(
+#  file = "DecisionTree_LDH_confusion_matrix_RP_minibucket3.pdf",
+#  width = 6,
+#  height = 6,
+#  useDingbats = FALSE
+#)
+
+draw_confusion_matrix_style(cm_dt_combi_ldh, comparison_rp)
+
+#dev.off()
+
+
+oddsratio.wald(table(y_pred_het_ldh_combi, input_rp_ldh$RP))
+
+
+
+```
+
+
+
+check the survival
+```{r}
+combiD_sur <- input_rp_ldh %>% select(heterogeneity, SumLesionDim, PFS, Progressed, RP)
+combiD_sur$predictedRP <- y_pred_het_ldh_combi
+print(table(combiD_sur$predictedRP))
+
+surv_fit <- survfit(Surv(PFS, Progressed) ~ predictedRP, data = combiD_sur)
+
+# Create a log-rank test for comparing survival curves
+log_rank_test <- survdiff(Surv(PFS, Progressed) ~ predictedRP, data = combiD_sur)
+
+#pdf("Figure2D_PFS_DecisionTree_KM.pdf", width = 8, height = 6, useDingbats = FALSE)
+
+# Plot the survival curves with log-rank p-value
+p <- ggsurvplot(
+  surv_fit,
+  pval = TRUE,
+  pval.coord = c(60, 0.2),
+  palette = c("forestgreen", "orange"),  # Customize colors
+  legend.title = "Group",
+  legend.labs = c("PredictedRP", "PredictedNRP"),  # Customize legend labels
+  title = "PFS-Decision Tree Model (Heterogeneity + startLDH)",
+  xlab = "Time (Months)",
+  ylab = "Survival Probability", 
+  risk.table = TRUE,
+  risk.table.title = "Strata",
+  tables.theme = theme_cleantable(),
+  tables.col = "strata",
+  risk.table.height = 0.25,  
+  tables.y.text.col = TRUE
+)
+# Convert to a single arranged grob (ONE page)
+g <- arrange_ggsurvplots(list(p), print = FALSE)
+
+# Save as a single-page PDF
+#ggsave(
+ # filename = "RP_combi_heterogeneity_LDH.pdf",
+#  plot = g,
+#  width = 14,
+#  height = 6,
+  #device = cairo_pdf
+#)
+
+# Print the log-rank test p-value
+pval <- 1 - pchisq(log_rank_test$chisq, df = length(log_rank_test$n) - 1)
+cat("Log-Rank p-value:", signif(pval, 3), "\n")
+
+PD1cohort_RP_het_ldh <-PD1cohort %>% 
+  mutate(pfs_month = pfs_days/30,
+         Rapid.Progressor = if_else(
+           pfs_month < 6 & progressed == 1, 
+           1L, 
+           0L)) %>% 
+  dplyr::rename("heterogeneity" = heterogeneity) %>% 
+  mutate(LDH_cat=if_else(LDH_cat == 0, "Normal","Abnormal")) %>% 
+  mutate(RP = factor(if_else(Rapid.Progressor == 1, "RP", "NRP"), levels = c("RP", "NRP"))) %>% 
+  filter(BRAF_status == "MUTANT")
+
+table(PD1cohort_RP$RP)
+
+filtered_validation <- PD1cohort_RP %>% select(heterogeneity, LDH_cat, RP)
+
+y_pred_antiPD1_BRAF_f <- predict(rp_ldh_dtree, filtered_validation, type = "class") 
+cm_dt_antiPD1_BRAF_f <- caret::confusionMatrix(y_pred_antiPD1_BRAF_f, factor(filtered_validation$RP)) # computing the confustion matrix
+```
+```{r}
+cm_dt_antiPD1_BRAF_f 
+```
+
+
+
+now perform prediction
+```{r}
+boxplot(heterogeneity ~ RP, data = training)
+stripchart(heterogeneity ~ RP, data = training, vertical = TRUE, add = TRUE)
+```
+
+```{r}
+table(BRAFcohort_filtered$LDH_cat)
+```
+
+
+
+
+now use the same setting for RP prediction in PD1_filter_cohort
+```{r}
+PD1cohort_filtered <- read.csv("../input/anti_pd1_cohort.txt", header = TRUE, sep = "\t") %>% 
+  mutate(pfs_month = pfs_days/30) %>% filter(pfs_month >= 24 & progressed == 0 | pfs_month < 24 & progressed == 1)  %>% 
+  mutate(Durable.Response = if_else(pfs_month >= 24, 1, 0)) %>% 
+  dplyr::rename("heterogeneity" = het) %>% 
+  mutate(LDH_cat=if_else(LDH_cat == 0, "Normal","Abnormal")) %>% 
+  mutate(DR = factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = c("DR", "NDR")))
+
+BRAFcohort_filtered <- PD1cohort_filtered %>% filter(BRAF_status == "MUTANT")
+
+table(PD1cohort_filtered$DR) # 16 vs 76
+table(BRAFcohort_filtered$DR) # 7 vs 31
+filtered_validation <- PD1cohort_filtered %>% select(heterogeneity, LDH_cat, DR)
+fBRAF_validation <- BRAFcohort_filtered %>% select(heterogeneity, LDH_cat, DR)
+
+# now draw the graph
+#TESTING ON VALIDATION
+y_pred_antiPD1_f <- predict(dtree, filtered_validation, type = "class") 
+cm_dt_antiPD1_f <- caret::confusionMatrix(y_pred_antiPD1_f, factor(filtered_validation$DR)) # computing the confustion matrix
+
+
+y_pred_antiPD1_BRAF_f <- predict(dtree, fBRAF_validation, type = "class") 
+cm_dt_antiPD1_BRAF_f <- caret::confusionMatrix(y_pred_antiPD1_BRAF_f, factor(fBRAF_validation$DR)) # computing the confustion matrix
+```
+```{r}
+BRAFcohort_filtered
+```
+
+
+
+```{r for the prediction cohort, combine the COMBID and antiPD1 BRAF with extra treatment option}
+fBRAF_validation$treatment <- "antiPD1"
+input_dr_f <- input_dr %>% select(heterogeneity, LDH_cat, DR)
+input_dr_f$treatment <- "BRAFtarget"
+
+combinedDF <- bind_rows(fBRAF_validation, input_dr_f)
+table(combinedDF$treatment)
+
+# now I can predic the data
+y_pred_combined <- predict(dtree, combinedDF, type = "class") 
+cm_dt_combined <- caret::confusionMatrix(y_pred_combined, factor(combinedDF$DR, levels = c("DR", "NDR"))) # computing the confustion matrix
+
+draw_confusion_matrix_resp(cm_dt_combined)
+oddsratio.wald(table(y_pred_combined, combinedDF$DR))
+
+```
+
+
+I want to rebuild the model includes treatment, even the treatment in the trainin set is just BRAFtarget
+```{r}
+new_training <- copy(training) 
+
+new_training$treatment <- "BRAFtarget"
+
+test_training <- rbind(new_training, data.frame(heterogeneity = NA, LDH_cat = NA, DR = NA, treatment = "antiPD1"))
+
+test_training$treatment <- factor(test_training$treatment, levels = c("BRAFtarget", "antiPD1"))
+
+test_training$DR <- factor(test_training$DR, levels = c("NDR", "DR"))
+
+test_dtree <- rpart(DR ~ heterogeneity + LDH_cat + treatment, data = test_training, method = "class", minbucket = 15)
+rpart.plot(test_dtree)
+
+```
+```{r}
+levels(test_training$treatment)
+levels(combinedDF$treatment)
+class(test_training$treatment)
+class(combinedDF$treatment)
+```
+```{r}
+fBRAF_validation$treatment <- factor(fBRAF_validation$treatment, levels = c("BRAFtarget", "antiPD1"))
+
+y_pred_BRAF <- predict(test_dtree, fBRAF_validation, type = "class") 
+cm_dt_BRAF <- caret::confusionMatrix(y_pred_BRAF, factor(fBRAF_validation$DR)) # computing the confustion matrix
+
+draw_confusion_matrix_resp(cm_dt_BRAF)
+oddsratio.wald(table(y_pred_BRAF, fBRAF_validation$DR))
+```
+
+```{r}
+combinedDF$treatment <- factor(combinedDF$treatment, levels = c("BRAFtarget", "antiPD1"))
+
+y_pred_combined <- predict(test_dtree, combinedDF, type = "class") 
+cm_dt_combined <- caret::confusionMatrix(y_pred_combined, factor(combinedDF$DR)) # computing the confustion matrix
+
+draw_confusion_matrix_resp(cm_dt_combined)
+oddsratio.wald(table(y_pred_combined, combinedDF$DR))
+```
+
+
+```{r now do prediction}
+
+combinedDF$treatment <- factor(combinedDF$treatment, levels = c("BRAFtarget", "antiPD1"))
+
+y_pred_combined <- predict(test_dtree, combinedDF, type = "class") 
+cm_dt_combined <- caret::confusionMatrix(y_pred_combined, factor(combinedDF$DR)) # computing the confustion matrix
+
+draw_confusion_matrix_resp(cm_dt_combined)
+oddsratio.wald(table(y_pred_combined, combinedDF$DR))
+
+```
+
+
+
+```{r}
+BRAFcohort_sur <- BRAFcohort_filtered %>% select(heterogeneity, LDH_cat, pfs_month, progressed, DR)
+BRAFcohort_sur$predictedDR <- y_pred_antiPD1_BRAF_f
+BRAFcohort_sur
+
+surv_fit <- survfit(Surv(pfs_month, progressed) ~ predictedDR, data = BRAFcohort_sur)
+
+# Create a log-rank test for comparing survival curves
+log_rank_test <- survdiff(Surv(pfs_month, progressed) ~ predictedDR, data = BRAFcohort_sur)
+
+# Plot the survival curves with log-rank p-value
+ggsurvplot(
+  surv_fit,
+  pval = TRUE,
+  pval.coord = c(60, 0.2),
+  palette = c("orange", "forestgreen"),  # Customize colors
+  legend.title = "Group",
+  legend.labs = c("Predicted NDR", "Predicted DR"),  # Customize legend labels
+  title = "PFS-Decision Tree Model (Heterogeneity + StartLDH) \n tested on BRAF mutant patient in Anti-PD-1 cohort",
+  title.size = 12,
+  xlab = "Time (Months)",
+  ylab = "Survival Probability", 
+  risk.table = TRUE,
+  risk.table.title = "Strata",
+  tables.theme = theme_cleantable(),
+  tables.col = "strata",
+  tables.y.text.col = TRUE
+)
+
+# Print the log-rank test p-value
+cat("Log-Rank Test p-value:", log_rank_test$chisq, "\n")
+```
+
+```{r}
+input_df
+```
+
+
+```{r exporting the new data}
+DFCIcombo <- read.csv("../input/supplementary_table3.tsv", sep = "\t")
+#DFCIcomboLDH <- 
+DFCIcomb
+```
+
+
+Read CD8 analysis and generate pheatmap
+```{r}
+cd8_data_path <-"/Users/yshi797/Partners HealthCare Dropbox/Yingxiao Shi/COMBI_D_project_manuscript_preparation_2024/original_data/cd8_processed_data.csv"
+
+cd8_data <- read.csv(cd8_data_path)
+
+rownames(cd8_data) <- cd8_data$X
+
+cd8_data$X <- NULL
+
+
+cd8_data <- cd8_data %>% 
+  rename(
+     `Band -2` = Band..2,
+    `Band -1` = Band..1,
+    `Band 1` = Band.1
+  )
+
+```
+
+
+
+
+
+```{r, fig.height= 10, fig.width = 20}
+library(ComplexHeatmap)
+library(circlize)
+library(grid)
+
+df <- cd8_data
+
+# 1) Heatmap matrix: continuous bands
+band_mat <- as.matrix(cd8_data[, c("Band -2", "Band -1", "Band -1")])
+band_mat <- t(band_mat)  # make rows = bands, cols = patients
+
+# keep column order exactly as df row order
+stopifnot(identical(colnames(band_mat), rownames(cd8_data)))
+
+# 2) Column split labels (edit mapping if your coding differs)
+# Example: Dominant.Sig = 1/2/3 -> Excluded/Inflamed/Cold
+#split_lab <- factor(df$Dominant.Sig,
+ #                   levels = c(1, 2, 3),
+  #                  labels = c("Excluded", "Inflamed", "Cold"))
+
+# 3) Top annotation dataframe (discrete tracks)
+anno_df <- data.frame(
+  Best_Response      = factor(df$Best.Response),
+  Clinical_Benefits  = factor(df$Clinical.Benefits),
+  Lymph_Node         = factor(df$Lymph.Node),
+  Rapid_Progression  = factor(df$Rapid.Progression),
+  Durable_Response   = factor(df$Durable.Response),
+  check.names = FALSE
+)
+rownames(anno_df) <- rownames(df)
+
+# 4) Colors for annotations (edit to match your exact palette)
+anno_cols <- list(
+  Best_Response = c("0"="white","1"="#F4A3A3","2"="#CDECC7","3"="#7FC97F","4"="#BEAED4","5"="#FDB462","6"="#80B1D3"),
+  Clinical_Benefits = c("0"="white","1"="grey30","2"="grey70"),
+  Lymph_Node = c("0"="white","1"="#FDB462"),
+  Rapid_Progression = c("0"="white","1"="#CAB2D6","2"="#9E9AC8"),
+  Durable_Response = c("0"="white","1"="#33A02C", "2"="grey")
+)
+
+
+```
+# match the treatment data to this
+```{r}
+getwd()
+```
+
+```{r}
+MEL_tumorDF <- read.csv("/Users/yshi797/Partners HealthCare Dropbox/Yingxiao Shi/COMBI_D_project_manuscript_preparation_2024/processed_data/ICE_MEL_updated_patientTumorFeatures_6_9_2022.txt", sep = "\t")
+
+MEL_tumorDF[c("X", "Tx")]
+```
+
+
+```{r}
+table(MEL_tumorDF$Tx)
+```
+
+
+```{r}
+table(cd8_data$Combi.D)
+```
+
+```{r}
+cd8_data$X <- rownames(cd8_data)
+cd8_data
+```
+```{r}
+cd8_data_merged <- cd8_data %>%
+  inner_join(
+    MEL_tumorDF %>% select(X, Tx),
+    by = "X"
+  )
+```
+
+
+```{r}
+cd8_data_merged[c("Tx", "Combi.D")]
+```
+
+
+```{r}
+df <- cd8_data
+
+# ---- 1) (optional) rename band columns to nicer names ----
+colnames(df)[colnames(df) == "Band..2"] <- "Band -2"
+colnames(df)[colnames(df) == "Band..1"] <- "Band -1"
+colnames(df)[colnames(df) == "Band.1"]  <- "Band 1"
+
+# ---- 2) build band heatmap matrix: rows=bands, cols=patients ----
+band_mat <- t(as.matrix(df[, c("Band -2", "Band -1", "Band 1")]))
+rownames(band_mat) <- c("Band -2", "Band -1", "Band 1")
+colnames(band_mat) <- rownames(df)  # ensure correct colnames
+
+# ---- 3) annotation dataframe (make sure these columns exist in df) ----
+anno_df <- data.frame(
+  COMBI.D            = df$Combi.D, 
+  Best_Response      = df$Best.Response,
+  Clinical_Benefits  = df$Clinical.Benefits,
+  Lymph_Node         = df$Lymph.Node,
+  Rapid_Progression  = df$Rapid.Progression,
+  Durable_Response   = df$Durable.Response,
+  check.names = FALSE
+)
+rownames(anno_df) <- rownames(df)
+
+# IMPORTANT: treat annotation tracks as discrete
+anno_df[] <- lapply(anno_df, as.factor)
+
+# ---- 4) define annotation colors (EDIT to match your exact levels) ----
+# Tip: names must match factor levels exactly (e.g., "0","1","2",...)
+anno_cols <- list(
+  Best_Response = c(
+    "1"="#F4A3A3","2"="#CDECC7","3"="#7FC97F","4"="#BEAED4"),
+  Clinical_Benefits = c("1"="lightgrey","2"="forestgreen"),
+  Lymph_Node = c("0"="white","1"="#FDB462"),
+  Rapid_Progression = c("1"="white","2"="#9E9AC8"),
+  Durable_Response = c("0"="lightgrey","1"="white", "2"="forestgreen")
+)
+```
+```{r}
+table(anno_df$COMBI.D, useNA = "ifany")
+```
+
+
+```{r}
+cd8_data
+```
+
+
+```{r, fig.height= 10, fig.width = 12}
+df <- cd8_data
+
+# ---- 1) rename band columns ----
+colnames(df)[colnames(df) == "Band..2"] <- "Band -2"
+colnames(df)[colnames(df) == "Band..1"] <- "Band -1"
+colnames(df)[colnames(df) == "Band.1"]  <- "Band 1"
+
+# ---- 2) heatmap matrix: rows=bands, cols=patients ----
+band_mat <- t(as.matrix(df[, c("Band -2", "Band -1", "Band 1")]))
+rownames(band_mat) <- c("Band -2", "Band -1", "Band 1")
+colnames(band_mat) <- rownames(df)   # patient IDs
+
+# ---- 3) annotation df (rows=patients) ----
+anno_df <- data.frame(
+  COMBI.D            = df$Combi.D, 
+  Best_Response      = df$Best.Response,
+  Clinical_Benefits  = df$Clinical.Benefits,
+  Lymph_Node         = df$Lymph.Node,
+  Rapid_Progression  = df$Rapid.Progression,
+  Durable_Response   = df$Durable.Response,
+  check.names = FALSE
+)
+rownames(anno_df) <- rownames(df)
+
+# IMPORTANT: treat annotation tracks as discrete (as characters -> factors)
+anno_df[] <- lapply(anno_df, function(x) factor(as.character(x), exclude = NULL))
+
+# ---- 4) annotation colors (YOUR scheme) ----
+anno_cols <- list(
+  # c("1"="","2"="#CDECC7","3"="#7FC97F","4"=),
+  COMBI.D = c(
+    "0" = "lightgrey",
+    "6" = "#E69F00"),
+  Best_Response = c("1"="forestgreen","2"="#CDECC7","3"="#F4A3A3","4"="skyblue "),
+  Clinical_Benefits = c("1"="white","2"="lightgreen"),
+  Lymph_Node = c("0"="white","1"="#FDB462"),
+  Rapid_Progression = c("1"="white","2"="#9E9AC8"),
+  Durable_Response = c("0"="lightgrey","1"="white","2"="forestgreen")
+)
+
+ # ---- 5) Purity vector by transposing df (clean + robust) ----
+df_t <- t(df)  # rownames = variables; colnames = patients
+purity_vec <- as.numeric(df_t["purity", colnames(band_mat)])
+names(purity_vec) <- colnames(band_mat)
+
+stopifnot(length(purity_vec) == ncol(band_mat))
+
+# ---- 6) top annotation: purity barplot + discrete tracks ----
+top_ha <- HeatmapAnnotation(
+  Purity = anno_barplot(
+    purity_vec,
+    ylim = c(0, 1),
+    height = unit(12, "mm"),
+    border = TRUE,
+    gp = gpar(col="black  ", lwd=0.6),
+    axis_param = list(at = c(0, 0.5, 1), labels = c("0", "0.5", "1"),
+                      gp = gpar(fontsize = 7))
+  ),
+
+  
+  COMBI.D = anno_simple(
+    anno_df$COMBI.D,
+    col = anno_cols$COMBI.D,
+    border = TRUE,
+    gp = gpar(col = "grey", lwd = 0.6)
+  ),
+  
+  
+  Best_Response = anno_simple(
+    anno_df$Best_Response,
+    col = anno_cols$Best_Response,
+    border = TRUE,
+    gp = gpar(col="grey", lwd=0.6)
+  ),
+  Clinical_Benefits = anno_simple(
+    anno_df$Clinical_Benefits,
+    col = anno_cols$Clinical_Benefits,
+    border = TRUE,
+    gp = gpar(col="grey", lwd=0.6)
+  ),
+  Lymph_Node = anno_simple(
+    anno_df$Lymph_Node,
+    col = anno_cols$Lymph_Node,
+    border = TRUE,
+    gp = gpar(col="grey", lwd=0.6)
+  ),
+  Rapid_Progression = anno_simple(
+    anno_df$Rapid_Progression,
+    col = anno_cols$Rapid_Progression,
+    border = TRUE,
+    gp = gpar(col="grey", lwd=0.6)
+  ),
+  Durable_Response = anno_simple(
+    anno_df$Durable_Response,
+    col = anno_cols$Durable_Response,
+    border = TRUE,
+    gp = gpar(col="grey", lwd=0.6)
+  ),
+
+  show_annotation_name = TRUE,
+  annotation_name_side = "left",
+  annotation_name_gp = gpar(fontsize = 9),
+  gap = unit(1, "mm")
+)
+
+# ---- 7) heatmap colors ----
+hm_col <- colorRamp2(c(0, 4, 8), c("#2166AC", "#F7F7F7", "#B2182B"))
+
+# keep band rows thin
+hm_h <- unit(7, "mm") * nrow(band_mat)
+
+# ---- 8) build heatmap ----
+ht <- Heatmap(
+  band_mat,
+  name = "Score",
+  col = hm_col,
+  top_annotation = top_ha,
+  cluster_columns = FALSE,
+  cluster_rows = FALSE,
+  show_column_names = TRUE,
+  column_names_rot = 90,
+  column_names_gp = gpar(fontsize = 8),
+  rect_gp = gpar(col = "grey", lwd = 0.5),
+  height = hm_h
+)
+
+# ---- 9) GUARANTEED legends (explicit) ----
+make_lgd <- function(title, x, colmap) {
+  lv <- levels(x)
+  Legend(
+    title = title,
+    at = lv,
+    labels = lv,
+    legend_gp = gpar(fill = unname(colmap[lv]))
+  )
+}
+
+lgd_best <- make_lgd("Best_Response",     anno_df$Best_Response,     anno_cols$Best_Response)
+lgd_cb   <- make_lgd("Clinical_Benefits", anno_df$Clinical_Benefits, anno_cols$Clinical_Benefits)
+lgd_ln   <- make_lgd("Lymph_Node",        anno_df$Lymph_Node,        anno_cols$Lymph_Node)
+lgd_rp   <- make_lgd("Rapid_Progression", anno_df$Rapid_Progression, anno_cols$Rapid_Progression)
+lgd_dr   <- make_lgd("Durable_Response",  anno_df$Durable_Response,  anno_cols$Durable_Response)
+
+# Purity "legend" (simple key; bars already have axis)
+lgd_purity <- Legend(
+  title = "Purity",
+  at = c(0, 0.5, 1),
+  labels = c("0", "0.5", "1"),
+  legend_gp = gpar(fill = "grey80")
+)
+
+# ---- 10) draw to screen ----
+draw(
+  ht,
+  heatmap_legend_side = "right",
+  annotation_legend_side = "right",
+  merge_legends = FALSE,
+  annotation_legend_list = list(lgd_purity, lgd_best, lgd_cb, lgd_ln, lgd_rp, lgd_dr),
+  padding = unit(c(2, 65, 2, 2), "mm")
+)
+
+# ---- 11) export to high-quality PDF (vector) ----
+cairo_pdf("CD8_band_heatmap_with_purity.pdf", width = 12, height = 8)
+draw(
+  ht,
+  heatmap_legend_side = "right",
+  annotation_legend_side = "right",
+  merge_legends = FALSE,
+  annotation_legend_list = list(lgd_purity, lgd_best, lgd_cb, lgd_ln, lgd_rp, lgd_dr),
+  padding = unit(c(2, 65, 2, 2), "mm")
+)
+dev.off()
+
+
+```
+
+
+now generate the prediction model based on this 
+
+define inflamed population
+```{r}
+inflamed <- c("1836", "1304", "G033", "G010", "G022", "1579", "G008", "G031", "G009", "547", "1838", "1968", "G060", "G063", "G006", "3726", "G053", "G065", "G043", "G072")
+print(length(inflamed))
+```
+
+```{r}
+rownames(cd8_data)
+```
+
+
+
+
+```{r}
+cd8_data$X <- rownames(cd8_data)
+cd8_data["inflamed"] = "no"
+cd8_data[rownames(cd8_data) %in% inflamed, "inflamed"] = "yes"
+
+table(cd8_data["inflamed"])
+
+# now modify the data
+# Make sure X exists and is unique
+stopifnot("X" %in% colnames(input_df))
+stopifnot(!anyDuplicated(input_df$X))
+
+dr_level = c("NDR", "DR")
+
+cd8_input <- cd8_data %>% 
+  mutate(
+    patient_id = X,
+    LDH_cat = if_else(StartLDH == "Normal", "Normal", "Abnormal"),
+    DR = factor(if_else(Durable.Response == 2, "DR", "NDR"), levels = dr_level)
+  )
+
+training_LDH_het_CD8 <- cd8_input %>%
+  dplyr::select(Heterogeneity, LDH_cat, inflamed,  DR) %>% 
+  dplyr::mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+training_LDH_het_CD8
+
+
+#penalty_matrix <- matrix(c(0, 1, 
+ #                          2, 0), byrow = TRUE, nrow = 2)
+
+lev <- levels(training_LDH_het_CD8$DR) # c("NDR","DR")
+fp_cost <- 2
+fn_cost <- 1
+loss <- matrix(0, 2, 2, dimnames=list(pred=lev, true=lev))
+loss["DR","NDR"]  <- fp_cost
+loss["NDR","DR"]  <- fn_cost
+
+
+dtree_LDH_het_CD8 <- rpart(DR ~ ., 
+                   data = training_LDH_het_CD8, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(maxdepth = 3))
+
+input_dr_LDH_het_CD8 <- cd8_input %>% 
+  dplyr::mutate(DR= factor(if_else(Durable.Response == 1, "DR", "NDR"), levels = dr_level))
+
+
+pdf(
+  file = "DecisionTree_LDH_het_CD8_rpartplot_weighted.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_LDH_het_CD8, yesno = 2, type = 2, 
+           extra = 104)
+
+dev.off()
+
+training_het_CD8 <- cd8_input %>%
+  dplyr::select(Heterogeneity, inflamed,  DR) %>% 
+  dplyr::mutate(
+    #LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_het_CD8 <- rpart(DR ~ ., 
+                   data = training_het_CD8, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(maxdepth = 3))
+
+
+pdf(
+  file = "DecisionTree_het_CD8_rpartplot_weighted.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_het_CD8, yesno = 2, type = 2, 
+           extra = 104)
+
+dev.off()
+
+
+training_het_LDH <- cd8_input %>%
+  dplyr::select(Heterogeneity, LDH_cat,  DR) %>% 
+  dplyr::mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    #inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_het_CD8 <- rpart(DR ~ ., 
+                   data = training_het_LDH, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(maxdepth = 3))
+
+
+pdf(
+  file = "DecisionTree_het_LDH_rpartplot_weighted_test.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_het_CD8, yesno = 2, type = 2, 
+           extra = 104)
+
+dev.off()
+
+training_cd8_LDH <- cd8_input %>%
+  dplyr::select(#Heterogeneity, 
+                LDH_cat,inflamed, DR) %>% 
+  dplyr::mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_LDH_CD8 <- rpart(DR ~ ., 
+                   data = training_cd8_LDH, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(maxdepth = 3))
+
+
+pdf(
+  file = "DecisionTree_CD8_LDH_rpartplot_weighted.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_LDH_CD8, yesno = 2, type = 2, 
+           extra = 104)
+
+dev.off()
+```
+
+
+
+```{r}
+cd8_input
+cd8_input_f <- cd8_input %>%
+  filter(!trimws(as.character(StartLDH)) %in% c("0", "0.0"))
+
+table(cd8_input_f$StartLDH)
+table(cd8_input_f$NumSites)
+```
+
+
+```{r}
+training_SLD <- cd8_input_f %>% 
+  dplyr::select(SumLesionDim, inflamed, DR) %>% 
+  dplyr::mutate(
+    #LDH_c = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_SLD <- rpart(DR ~ ., 
+                   data = training_SLD, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(
+                     cp = -1, 
+                     maxdepth = 2))
+
+
+#pdf(
+#  file = "DecisionTree_SLD_rpartplot_weighted_subset.pdf",
+##  width = 8,
+#  height = 6,
+#  useDingbats = FALSE
+#)
+
+rpart.plot(dtree_SLD, yesno = 2, type = 2, 
+           extra = 104)
+
+#dev.off()
+```
+
+# repeat this analysis using including all the tumor burden associated features
+```{r}
+table(cd8_input_f$NumSites)
+```
+
+
+
+
+
+```{r}
+training_tumor_burden <- cd8_input_f %>% 
+  dplyr::select(SumLesionDim, LDH_cat, NumSites,inflamed, Heterogeneity, DR) %>% 
+  dplyr::mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    NumSites = factor(NumSites, levels = c("<3", ">=3")),
+    
+    inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_tumor_burden <- rpart(DR ~ ., 
+                   data = training_tumor_burden, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(
+                     #cp = -1,
+                     maxdepth = 2))
+rpart.plot(dtree_tumor_burden, yesno = 2, type = 2, 
+           extra = 104)
+
+```
+
+```{r}
+excluded_pats <- rownames(cd8_input_f)
+excluded_pats
+
+print(length(excluded_pats))
+
+input_df_rest <- input_df[!rownames(input_df) %in% excluded_pats, ]
+
+input_df_rest
+```
+
+```{r}
+training_tumor_burden_rest <- input_df_rest %>% 
+  dplyr::select(SumLesionDim, LDH_cat, NumSites, heterogeneity, DR) %>% 
+  dplyr::mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    NumSites = factor(NumSites, levels = c("<3", ">=3")),
+    
+    #inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_tumor_burden_rest <- rpart(DR ~ ., 
+                   data = training_tumor_burden_rest, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(
+                     cp = -1,
+                     maxdepth = 2))
+
+rpart.plot(dtree_tumor_burden_rest, yesno = 2, type = 2, 
+           extra = 104)
+```
+
+```{r}
+training_SLD_rest <- input_df_rest %>% 
+  dplyr::select(SumLesionDim, 
+                #LDH_cat, 
+                #NumSites, heterogeneity, 
+                DR) %>% 
+  dplyr::mutate(
+    #LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    #NumSites = factor(NumSites, levels = c("<3", ">=3")),
+    
+    #inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_SLD_rest <- rpart(DR ~ ., 
+                   data = training_SLD_rest, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(
+                     #cp = -1,
+                     maxdepth = 2))
+
+rpart.plot(dtree_SLD_rest, yesno = 2, type = 2, 
+           extra = 104)
+```
+
+```{r}
+
+training_LDH_rest <- input_df_rest %>% 
+  dplyr::select(#SumLesionDim, 
+                LDH_cat, 
+                #NumSites, 
+                heterogeneity, 
+                DR) %>% 
+  dplyr::mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    #NumSites = factor(NumSites, levels = c("<3", ">=3")),
+    
+    #inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_LDH_rest <- rpart(DR ~ ., 
+                   data = training_LDH_rest, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(
+                     #cp = -1,
+                     maxdepth = 2))
+
+rpart.plot(dtree_LDH_rest, yesno = 2, type = 2, 
+           extra = 104)
+
+
+
+```
+```{r}
+training_NS_rest <- input_df_rest %>% 
+  dplyr::select(#SumLesionDim, 
+                #LDH_cat, 
+                NumSites, heterogeneity, 
+                DR) %>% 
+  dplyr::mutate(
+    #LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    NumSites = factor(NumSites, levels = c("<3", ">=3")),
+    
+    #inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_NS_rest <- rpart(DR ~ ., 
+                   data = training_NS_rest, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(
+                     #cp = -1,
+                     maxdepth = 2))
+
+rpart.plot(dtree_NS_rest, yesno = 2, type = 2, 
+           extra = 104)
+
+```
+```{r}
+training_het_rest <- input_df_rest %>% 
+  dplyr::select(SumLesionDim, 
+                #LDH_cat, 
+                #NumSites, 
+    heterogeneity, 
+                DR) %>% 
+  dplyr::mutate(
+    #LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    #NumSites = factor(NumSites, levels = c("<3", ">=3")),
+    
+    #inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_het_rest <- rpart(DR ~ ., 
+                   data = training_het_rest, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(
+                     #cp = -1,
+                     maxdepth = 2))
+
+rpart.plot(dtree_het_rest, yesno = 2, type = 2, 
+           extra = 104)
+```
+
+
+```{r}
+training_het <- cd8_input %>%
+  dplyr::select(Heterogeneity,DR) %>% 
+  dplyr::mutate(
+    #LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    #inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_het <- rpart(DR ~ ., 
+                   data = training_het, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(maxdepth = 2))
+
+
+pdf(
+  file = "DecisionTree_het_rpartplot_weighted_subset.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_het, yesno = 2, type = 2, 
+           extra = 104)
+
+dev.off()
+
+training_LDH <- cd8_input %>%
+  dplyr::select(#Heterogeneity, 
+                LDH_cat,#inflamed, 
+                DR) %>% 
+  dplyr::mutate(
+    LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    #inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_LDH <- rpart(DR ~ ., 
+                   data = training_LDH, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(maxdepth = 2))
+
+
+pdf(
+  file = "DecisionTree_LDH_rpartplot_weighted_subset.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_LDH, yesno = 2, type = 2, 
+           extra = 104)
+
+dev.off()
+
+training_CD8 <- cd8_input %>%
+  dplyr::select(#Heterogeneity, 
+                #LDH_cat,
+                inflamed, DR) %>% 
+  dplyr::mutate(
+    #LDH_cat = factor(LDH_cat, levels = c("Normal", "Abnormal")),
+    inflamed = factor(inflamed, levels = c("yes", "no")), 
+    DR      = factor(DR, levels = c("NDR", "DR")))
+
+dtree_CD8 <- rpart(DR ~ ., 
+                   data = training_CD8, 
+                   method = "class",
+                   parms = list(loss = loss),
+                   control = rpart.control(maxdepth = 2))
+
+
+pdf(
+  file = "DecisionTree_CD8_rpartplot_weighted_subset.pdf",
+  width = 8,
+  height = 6,
+  useDingbats = FALSE
+)
+
+rpart.plot(dtree_CD8, yesno = 2, type = 2, 
+           extra = 104)
+
+dev.off()
+
+```
+
+```{r}
+rpart.plot(dtree_LDH)
+```
+
+
+```{r}
+dtree_CD8 <- rpart(
+  DR ~ inflamed,
+  data = training_CD8,
+  method = "class",
+  parms = list(loss = loss),
+  control = rpart.control(
+    cp = -1,
+    minsplit = 2,
+    minbucket = 1,
+    maxdepth = 1,
+    xval = 0
+  )
+)
+
+#pdf(
+#  file = "DecisionTree_CD8_rpartplot_weighted_subset.pdf",
+#  width = 8,
+#  height = 6,
+#  useDingbats = FALSE
+#)
+rpart.plot(dtree_CD8, yesno = 2, type = 2, 
+           extra = 104)
+
+
+
+#dev.off()
+
+```
+```{r}
+dtree_LDH <- rpart(
+  DR ~ LDH_cat,
+  data = training_LDH,
+  method = "class",
+  parms = list(loss = loss),
+  control = rpart.control(
+    cp = -1,
+    minsplit = 2,
+    minbucket = 1,
+    maxdepth = 1,
+    xval = 0
+  )
+)
+
+#pdf(
+#  file = "DecisionTree_CD8_rpartplot_weighted_subset.pdf",
+#  width = 8,
+#  height = 6,
+#  useDingbats = FALSE
+#)
+rpart.plot(dtree_LDH, yesno = 2, type = 2, 
+           extra = 104)
+```
+```{r}
+dplyr::mutate(
+    NumSites = factor(NumSites, levels = c("<3", ">=3")))
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
